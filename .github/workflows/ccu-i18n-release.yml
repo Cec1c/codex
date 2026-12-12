@@ -559,16 +559,14 @@ jobs:
           else
             cargo fmt --all -- --check
           fi
-          cargo test -p codex-tui i18n::tests --locked
-          cargo test -p codex-tui ccu_theme --locked
-          cargo test -p codex-tui slash_language --locked
-          cargo test -p codex-tui ccu_update --locked
-          cargo test -p codex-tui status_line --locked
-          cargo test -p codex-tui footer::tests --locked
-          cargo test -p codex-tui session_header --locked
+          cargo test -p codex-tui --lib --locked -- \
+            i18n::tests ccu_theme slash_language ccu_update status_line footer::tests session_header \
+            astra_picker_xhigh_applies_on_a_bounded_stack --test-threads=3
           cargo check -p codex-cli --locked
 
       - name: Build platform Codex and Code Mode host
+        env:
+          STABLE_GIT_COMMIT: ${{ needs.prepare.outputs.fork_commit }}
         working-directory: codex-rs
         shell: bash
         run: |
