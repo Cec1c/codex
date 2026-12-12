@@ -164,6 +164,8 @@ jobs:
 
           release_lock_script="$(mktemp)"
           cp .github/scripts/ccu-sync-release-lock.py "$release_lock_script"
+          v8_script="$(mktemp)"
+          cp .github/scripts/ccu-prepare-v8.py "$v8_script"
 
           remote_prepared_commit="$(
             git ls-remote origin "refs/heads/$release_branch" | awk '{print $1}'
@@ -203,6 +205,8 @@ jobs:
               exit 1
             fi
             git switch --detach "$prepared_commit"
+            export CARGO_HOME="$RUNNER_TEMP/ccu-cargo"
+            python3 "$v8_script" codex-rs/Cargo.lock "$CARGO_HOME"
             python3 "$release_lock_script" codex-rs --check
             {
               echo "should_release=true"
@@ -515,6 +519,15 @@ jobs:
           ref: ${{ needs.prepare.outputs.fork_commit }}
           persist-credentials: false
 
+      - name: Check out the V8 preparation helper from the workflow commit
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          path: .ccu-tools
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /.github/scripts/ccu-prepare-v8.py
+
       - name: Configure build directory
         shell: bash
         run: |
@@ -534,6 +547,13 @@ jobs:
         uses: ./.github/actions/setup-rusty-v8
         with:
           target: ${{ matrix.target }}
+
+      - name: Prepare locked V8 sources without Chromium submodules
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 .ccu-tools/.github/scripts/ccu-prepare-v8.py codex-rs/Cargo.lock "$RUNNER_TEMP/ccu-cargo"
+          echo "CARGO_HOME=$RUNNER_TEMP/ccu-cargo" >> "$GITHUB_ENV"
 
       - name: Configure MSVC environment
         if: matrix.runtime_id == 'windows-x64'
