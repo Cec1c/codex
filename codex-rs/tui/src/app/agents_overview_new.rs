@@ -106,7 +106,7 @@ impl App {
                 self.agents_overview_retained_worktree_error(
                     checkout,
                     /*title*/ None,
-                    "Could not start the session.",
+                    crate::i18n::tr!("agents-start-failed", "Could not start the session."),
                 );
             }
             return Ok(AppRunControl::Continue);
@@ -122,7 +122,10 @@ impl App {
                 self.agents_overview_retained_worktree_error(
                     checkout,
                     /*title*/ None,
-                    "Could not load the new session settings.",
+                    crate::i18n::tr!(
+                        "agents-settings-failed",
+                        "Could not load the new session settings."
+                    ),
                 );
             }
             return Ok(AppRunControl::Continue);
@@ -221,9 +224,10 @@ impl App {
                 &started.session.cwd.to_path_buf(),
                 &checkout.cwd,
             ) {
-                Err(anyhow::anyhow!(
+                Err(anyhow::anyhow!(crate::i18n::tr!(
+                    "agents-worktree-not-applied",
                     "The server did not apply the worktree directory."
-                ))
+                )))
             } else {
                 manager.bind_thread(&checkout.root, &thread_id.to_string())
             };
@@ -264,7 +268,7 @@ impl App {
                 self.agents_overview_retained_worktree_error(
                     checkout,
                     /*title*/ None,
-                    "Could not open the new session.",
+                    crate::i18n::tr!("agents-open-failed", "Could not open the new session."),
                 );
             }
         } else if self.agents_overview.workspace.is_open() {
@@ -291,7 +295,11 @@ impl App {
             self.environment_manager.as_ref(),
         ) {
             self.add_agents_overview_error(
-                "Managed worktrees require local worktree support.".to_string(),
+                crate::i18n::tr!(
+                    "agents-worktree-local",
+                    "Managed worktrees require local worktree support."
+                )
+                .to_string(),
             );
             return;
         }
@@ -309,7 +317,10 @@ impl App {
         let setup = async {
             anyhow::ensure!(
                 !config.active_project.is_untrusted(),
-                "The source project is not trusted."
+                crate::i18n::tr!(
+                    "agents-project-untrusted",
+                    "The source project is not trusted."
+                )
             );
             let host = crate::legacy_core::config::load_config_toml_with_layer_stack(
                 &self.config.codex_home,
@@ -352,7 +363,13 @@ impl App {
                     .map_err(|error| error.to_string())
             })
             .await
-            .unwrap_or_else(|error| Err(format!("Worktree creation task failed: {error}")));
+            .unwrap_or_else(|error| {
+                Err(crate::i18n::tr_format!(
+                    "worktree-creation-failed",
+                    "Worktree creation task failed: {error}",
+                    error = &error
+                ))
+            });
             sender.send(AppEvent::AgentsOverviewWorktreeCreated(result));
         });
     }

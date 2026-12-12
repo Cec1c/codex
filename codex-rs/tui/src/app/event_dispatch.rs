@@ -3177,7 +3177,7 @@ impl App {
                         }
                         Err(error) => {
                             tracing::warn!(%error, "failed to read voice settings");
-                            self.chat_widget.add_error_message("Failed to read voice settings".to_owned());
+                            self.chat_widget.add_error_message(crate::i18n::tr!("voice-read-error", "Failed to read voice settings").to_owned());
                         }
                     }
                 }
@@ -3206,12 +3206,12 @@ impl App {
                 if origin == self.active_thread_id() {
                     match result {
                         Ok(name) => self.chat_widget.add_info_message(
-                            format!("Voice set to {name}."),
+                            crate::i18n::tr_format!("voice-selected", "Voice set to {name}.", name = name),
                             /*hint*/ None,
                         ),
                         Err(error) => {
                             tracing::warn!(%error, "failed to save voice");
-                            self.chat_widget.add_error_message("Failed to save voice".to_owned());
+                            self.chat_widget.add_error_message(crate::i18n::tr!("voice-save-error", "Failed to save voice").to_owned());
                         }
                     }
                 }
@@ -3261,10 +3261,28 @@ impl App {
                     .await
                 {
                     Ok(()) => {
-                        let message = if let Some(service_tier) = service_tier {
-                            format!("Service tier set to {service_tier}")
-                        } else {
-                            "Service tier cleared".to_string()
+                        let message = match service_tier.as_deref() {
+                            Some("fast") => {
+                                crate::i18n::global().text("fast-mode-enabled", None, || {
+                                    "Fast mode enabled".to_string()
+                                })
+                            }
+                            Some("default") => {
+                                crate::i18n::global().text("fast-mode-disabled", None, || {
+                                    "Fast mode disabled".to_string()
+                                })
+                            }
+                            Some(service_tier) => crate::i18n::global().text_with_string_arg(
+                                "service-tier-set",
+                                "tier",
+                                service_tier,
+                                || format!("Service tier set to {service_tier}"),
+                            ),
+                            None => {
+                                crate::i18n::global().text("service-tier-cleared", None, || {
+                                    "Service tier cleared".to_string()
+                                })
+                            }
                         };
                         self.chat_widget.add_info_message(message, /*hint*/ None);
                     }
@@ -4163,8 +4181,14 @@ impl App {
                         let error = format_config_error(&err);
                         tracing::error!(error = %error, "failed to persist status line settings; keeping previous selection");
                         self.request_follow_transcript();
-                        let message = format!("Failed to save status line settings: {error}");
-                        self.chat_widget.report_config_save_error(message);
+                        self.chat_widget.report_config_save_error(
+                            crate::i18n::global().text_with_string_arg(
+                                "status-line-save-failed",
+                                "error",
+                                error.clone(),
+                                || format!("Failed to save status line settings: {error}"),
+                            ),
+                        );
                     }
                 }
             }
@@ -4205,8 +4229,15 @@ impl App {
                         tracing::error!(error = %err, "failed to persist terminal title items; keeping previous selection");
                         self.request_follow_transcript();
                         self.chat_widget.revert_terminal_title_setup_preview();
-                        let message = format!("Failed to save terminal title items: {err}");
-                        self.chat_widget.report_config_save_error(message);
+                        let error = err.to_string();
+                        self.chat_widget.report_config_save_error(
+                            crate::i18n::global().text_with_string_arg(
+                                "title-save-failed",
+                                "error",
+                                error.clone(),
+                                || format!("Failed to save terminal title items: {error}"),
+                            ),
+                        );
                     }
                 }
             }

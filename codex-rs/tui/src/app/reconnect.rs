@@ -237,11 +237,20 @@ impl App {
 
     pub(super) fn offline_overview_notice(&self) -> &'static str {
         if self.can_retry_reconnect() {
-            "Reconnect failed — return to the conversation and press Ctrl+R to retry"
+            crate::i18n::tr!(
+                "agents-reconnect-retry",
+                "Reconnect failed — return to the conversation and press Ctrl+R to retry"
+            )
         } else if self.reconnect.failed {
-            "Reconnect failed — agent list is stale; relaunch to retry"
+            crate::i18n::tr!(
+                "agents-reconnect-failed",
+                "Reconnect failed — agent list is stale; relaunch to retry"
+            )
         } else {
-            "Reconnecting — agent list is stale"
+            crate::i18n::tr!(
+                "agents-reconnecting-stale",
+                "Reconnecting — agent list is stale"
+            )
         }
     }
 

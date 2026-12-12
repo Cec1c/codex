@@ -286,7 +286,10 @@ impl BottomPaneView for StatusView {
                     .copy_all_key()
                     .is_some_and(|binding| binding.is_press(key))
                 {
-                    self.copy("Whole status".into(), self.report.copy_text());
+                    self.copy(
+                        crate::i18n::tr!("copy-whole-status", "Whole status").into(),
+                        self.report.copy_text(),
+                    );
                 } else if let Some(url) = self.report.usage_url()
                     && self
                         .shortcut('u')

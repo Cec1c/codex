@@ -655,9 +655,10 @@ impl App {
                 .current_mut()
                 .chat_widget
                 .add_info_message(
-                    format!(
-                        "The rename target disappeared. Unsubmitted title: {}",
-                        state.input.text()
+                    crate::i18n::tr_format!(
+                        "agents-rename-target-gone",
+                        "The rename target disappeared. Unsubmitted title: {value}",
+                        value = state.input.text()
                     ),
                     /*hint*/ None,
                 );
@@ -1047,8 +1048,11 @@ impl App {
             let target_thread = match read_result {
                 Ok(thread) => thread,
                 Err(error) => {
-                    self.add_agents_overview_error(format!(
-                        "Agent session {root_thread_id} is unavailable: {error}"
+                    self.add_agents_overview_error(crate::i18n::tr_format!(
+                        "agents-session-unavailable",
+                        "Agent session {root_thread_id} is unavailable: {error}",
+                        root_thread_id = &root_thread_id,
+                        error = &error
                     ));
                     return Ok(AppRunControl::Continue);
                 }
@@ -1097,8 +1101,10 @@ impl App {
                 {
                     Ok(config) => config,
                     Err(error) => {
-                        self.add_agents_overview_error(format!(
-                            "Failed to load task settings: {error}"
+                        self.add_agents_overview_error(crate::i18n::tr_format!(
+                            "agents-load-settings-failed",
+                            "Failed to load task settings: {error}",
+                            error = &error
                         ));
                         return Ok(AppRunControl::Continue);
                     }
@@ -1154,8 +1160,11 @@ impl App {
                             })
                     {
                         self.add_agents_overview_error(
-                            "Cannot resume task without preserving the selected permissions."
-                                .to_string(),
+                            crate::i18n::tr!(
+                                "agents-permissions-resume",
+                                "Cannot resume task without preserving the selected permissions."
+                            )
+                            .to_string(),
                         );
                         return Ok(AppRunControl::Continue);
                     }
@@ -1203,13 +1212,19 @@ impl App {
                     Err(error) if error.is::<thread_open::HistoryReadError>() => {
                         tracing::warn!("Failed to load read-only conversation history");
                         self.add_agents_overview_error(
-                            "Couldn't load this conversation. Please try again.".to_string(),
+                            crate::i18n::tr!(
+                                "agents-load-retry",
+                                "Couldn't load this conversation. Please try again."
+                            )
+                            .to_string(),
                         );
                         return Ok(AppRunControl::Continue);
                     }
                     Err(error) => {
-                        self.add_agents_overview_error(format!(
-                            "Failed to attach to task: {error}"
+                        self.add_agents_overview_error(crate::i18n::tr_format!(
+                            "agents-attach-failed",
+                            "Failed to attach to task: {error}",
+                            error = &error
                         ));
                         return Ok(AppRunControl::Continue);
                     }
@@ -1281,7 +1296,11 @@ impl App {
                 ))
                 .await
             {
-                self.add_agents_overview_error(format!("Failed to attach to task: {error}"));
+                self.add_agents_overview_error(crate::i18n::tr_format!(
+                    "agents-attach-failed",
+                    "Failed to attach to task: {error}",
+                    error = &error
+                ));
                 return Ok(AppRunControl::Continue);
             }
             if !is_new_session && !restored_blank_session {
@@ -1472,7 +1491,11 @@ impl App {
                 .contains_key(&thread_id)
         }) {
             self.add_agents_overview_error(
-                "Wait for permissions to update before starting a session.".into(),
+                crate::i18n::tr!(
+                    "agents-permissions-pending",
+                    "Wait for permissions to update before starting a session."
+                )
+                .into(),
             );
             return None;
         }
@@ -1493,7 +1516,11 @@ impl App {
         {
             Ok(config) => config,
             Err(error) => {
-                self.add_agents_overview_error(format!("Failed to load project settings: {error}"));
+                self.add_agents_overview_error(crate::i18n::tr_format!(
+                    "agents-load-project-failed",
+                    "Failed to load project settings: {error}",
+                    error = &error
+                ));
                 return None;
             }
         };
@@ -1530,7 +1557,11 @@ impl App {
                     != self.config.permissions.profile_workspace_roots())
         {
             self.add_agents_overview_error(
-                "Permission profile has different settings.".to_string(),
+                crate::i18n::tr!(
+                    "agents-permissions-differ",
+                    "Permission profile has different settings."
+                )
+                .to_string(),
             );
             return None;
         }
@@ -1580,8 +1611,10 @@ impl App {
             }
             Ok(None) => None,
             Err(error) => {
-                self.add_agents_overview_error(format!(
-                    "Failed to load new session settings: {error}"
+                self.add_agents_overview_error(crate::i18n::tr_format!(
+                    "agents-load-new-settings-failed",
+                    "Failed to load new session settings: {error}",
+                    error = &error
                 ));
                 return None;
             }
@@ -1637,8 +1670,10 @@ impl App {
             {
                 Ok(turn_id) => turn_id,
                 Err(error) => {
-                    self.add_agents_overview_error(format!(
-                        "Failed to stop background task: {error}"
+                    self.add_agents_overview_error(crate::i18n::tr_format!(
+                        "agents-stop-failed",
+                        "Failed to stop background task: {error}",
+                        error = &error
                     ));
                     self.refresh_agents_overview_threads(app_server);
                     return;
@@ -1649,7 +1684,11 @@ impl App {
             return;
         };
         if let Err(error) = app_server.turn_interrupt(thread_id, turn_id).await {
-            self.add_agents_overview_error(format!("Failed to stop background task: {error}"));
+            self.add_agents_overview_error(crate::i18n::tr_format!(
+                "agents-stop-failed",
+                "Failed to stop background task: {error}",
+                error = &error
+            ));
             self.refresh_agents_overview_threads(app_server);
         }
     }

@@ -32,13 +32,21 @@ impl App {
     ) {
         if self.overview_selected_index().is_some() {
             let items = vec![SelectionItem {
-                name: "Return to command center".to_string(),
+                name: crate::i18n::tr!("agents-return-center", "Return to command center")
+                    .to_string(),
                 dismiss_on_select: true,
                 ..Default::default()
             }];
             self.chat_widget.show_selection_view(SelectionViewParams {
                 header: Box::new(AgentsOverviewErrorHeader(vec![
-                    Line::from(title.unwrap_or("Unable to complete action").bold()),
+                    Line::from(
+                        title
+                            .unwrap_or(crate::i18n::tr!(
+                                "agents-action-failed",
+                                "Unable to complete action"
+                            ))
+                            .bold(),
+                    ),
                     Line::from(message.clone().dim()),
                 ])),
                 items,

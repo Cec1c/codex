@@ -74,19 +74,26 @@ impl ChatWidget {
         let mut hints = Vec::new();
         if let Some(accept) = keymap.primary_hint(ListAction::Accept) {
             let label = if self.model_selection_is_session_only() {
-                " session"
+                crate::i18n::tr!("model-picker-hint-session", " session")
             } else if effort == Some(ReasoningEffortConfig::Ultra) {
-                " apply · "
+                crate::i18n::tr!("model-picker-hint-apply", " apply · ")
             } else {
-                " default · "
+                crate::i18n::tr!("model-picker-hint-default", " default · ")
             };
             hints.extend([accept.into(), label.dim()]);
         }
         if !self.model_selection_is_session_only() || hints.is_empty() {
-            hints.extend([key.into(), " session".dim()]);
+            hints.extend([
+                key.into(),
+                crate::i18n::tr!("model-picker-hint-session", " session").dim(),
+            ]);
         }
         if let Some(cancel) = keymap.primary_hint(ListAction::Cancel) {
-            hints.extend([" · ".dim(), cancel.into(), " back".dim()]);
+            hints.extend([
+                " · ".dim(),
+                cancel.into(),
+                crate::i18n::tr!("model-picker-hint-back", " back").dim(),
+            ]);
         }
         Some(SelectionSecondaryAction {
             key,

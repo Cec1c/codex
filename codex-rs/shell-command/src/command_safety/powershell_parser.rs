@@ -1,5 +1,6 @@
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
+use codex_utils_process::background_command;
 use serde::Deserialize;
 use serde::Serialize;
 use std::collections::HashMap;
@@ -10,7 +11,6 @@ use std::io::Write;
 use std::process::Child;
 use std::process::ChildStdin;
 use std::process::ChildStdout;
-use std::process::Command;
 use std::process::Stdio;
 use std::sync::LazyLock;
 use std::sync::Mutex;
@@ -113,7 +113,7 @@ struct PowershellParserProcess {
 
 impl PowershellParserProcess {
     fn spawn(executable: &str) -> std::io::Result<Self> {
-        let mut command = Command::new(executable);
+        let mut command = background_command(executable);
         command
             .args([
                 "-NoLogo",

@@ -125,6 +125,10 @@ mod backend_banners;
 mod backend_id;
 mod bottom_pane;
 mod branch_summary;
+mod ccu_theme;
+#[cfg(any(not(debug_assertions), test))]
+mod ccu_update;
+mod ccu_welcome;
 mod chatwidget;
 mod cli;
 mod clipboard_copy;
@@ -171,6 +175,7 @@ mod goal_display;
 mod goal_files;
 mod history_cell;
 mod hooks_rpc;
+mod i18n;
 mod ide_context;
 mod inline_visualization;
 pub(crate) mod insert_history;
@@ -306,6 +311,10 @@ pub use cli::Cli;
 pub use cli::InitialApprovalPreset;
 use codex_arg0::Arg0DispatchPaths;
 pub use markdown_render::render_markdown_text;
+
+pub fn i18n_self_check_json() -> String {
+    i18n::self_check_json(i18n::global())
+}
 // (tests access modules directly within the crate)
 
 const TUI_LOG_FILE_NAME: &str = "codex-tui.log";

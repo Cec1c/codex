@@ -304,7 +304,7 @@ impl RequestUserInputOverlay {
                     &option_rows,
                     &options_state,
                     option_rows.len().max(1),
-                    "No options",
+                    crate::i18n::tr!("questions-no-options", "No options"),
                 );
             }
         }

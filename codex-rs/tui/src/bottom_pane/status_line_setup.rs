@@ -108,6 +108,18 @@ pub(crate) enum StatusLineItem {
     #[strum(to_string = "context-used", serialize = "context-usage")]
     ContextUsed,
 
+    /// Compact current token usage and total context window.
+    ContextTokens,
+
+    /// Theme-shaped context usage progress bar.
+    ContextProgress,
+
+    /// Total session elapsed time and active turn elapsed time.
+    SessionTiming,
+
+    /// Available balance when known, otherwise aggregated remaining quota.
+    Quota,
+
     /// Remaining usage on the primary rate limit.
     FiveHourLimit,
 
@@ -205,6 +217,18 @@ impl StatusLineItem {
             StatusLineItem::ContextUsed => {
                 "Percentage of context window used (omitted when unknown)"
             }
+            StatusLineItem::ContextTokens => {
+                "Compact tokens used and total context window (for example 0/1.0M)"
+            }
+            StatusLineItem::ContextProgress => {
+                "Theme-shaped context progress bar and used percentage"
+            }
+            StatusLineItem::SessionTiming => {
+                "Session elapsed time and current active-turn elapsed time"
+            }
+            StatusLineItem::Quota => {
+                "Available balance first, then aggregated quota; supports weighted CCU accounts"
+            }
             StatusLineItem::FiveHourLimit => {
                 "Remaining usage on the primary usage limit (omitted when unavailable)"
             }
@@ -259,6 +283,10 @@ impl StatusLineItem {
             StatusLineItem::ApprovalMode => StatusSurfacePreviewItem::ApprovalMode,
             StatusLineItem::ContextRemaining => StatusSurfacePreviewItem::ContextRemaining,
             StatusLineItem::ContextUsed => StatusSurfacePreviewItem::ContextUsed,
+            StatusLineItem::ContextTokens => StatusSurfacePreviewItem::ContextTokens,
+            StatusLineItem::ContextProgress => StatusSurfacePreviewItem::ContextProgress,
+            StatusLineItem::SessionTiming => StatusSurfacePreviewItem::SessionTiming,
+            StatusLineItem::Quota => StatusSurfacePreviewItem::Quota,
             StatusLineItem::FiveHourLimit => StatusSurfacePreviewItem::FiveHourLimit,
             StatusLineItem::WeeklyLimit => StatusSurfacePreviewItem::WeeklyLimit,
             StatusLineItem::CodexVersion => StatusSurfacePreviewItem::CodexVersion,
@@ -324,10 +352,31 @@ impl StatusLineSetupView {
         app_event_tx: AppEventSender,
         list_keymap: ListKeymap,
     ) -> Self {
+        Self::new_with_localizer(
+            status_line_items,
+            use_theme_colors,
+            providers,
+            preview_data,
+            app_event_tx,
+            list_keymap,
+            crate::i18n::global(),
+        )
+    }
+
+    fn new_with_localizer(
+        status_line_items: Option<&[String]>,
+        use_theme_colors: bool,
+        providers: StatuslineProviderActions,
+        preview_data: StatusSurfacePreviewData,
+        app_event_tx: AppEventSender,
+        list_keymap: ListKeymap,
+        localizer: &crate::i18n::Localizer,
+    ) -> Self {
         let mut items = Vec::new();
         if !matches!(providers, StatuslineProviderActions::Hidden) {
             items.push(MultiSelectItem {
-                name: "Choose a status line provider".into(),
+                name: crate::i18n::tr!("status-provider-choose", "Choose a status line provider")
+                    .into(),
                 orderable: false,
                 section_break_after: matches!(providers, StatuslineProviderActions::Choose),
                 on_activate: Some(Box::new(|tx, key| {
@@ -338,7 +387,8 @@ impl StatusLineSetupView {
         }
         if let StatuslineProviderActions::CreateAndChoose { backend, thread_id } = providers {
             items.push(MultiSelectItem {
-                name: "Create a custom status line".into(),
+                name: crate::i18n::tr!("status-provider-create", "Create a custom status line")
+                    .into(),
                 orderable: false,
                 section_break_after: true,
                 on_activate: Some(Box::new(move |tx, key| {
@@ -353,8 +403,12 @@ impl StatusLineSetupView {
         }
         items.push(MultiSelectItem {
             id: STATUS_LINE_USE_THEME_COLORS_ITEM_ID.to_string(),
-            name: "Use theme colors".to_string(),
-            description: Some("Apply colors from the active /theme".to_string()),
+            name: localizer.text("status-line-use-theme-colors", None, || {
+                "Use theme colors".to_string()
+            }),
+            description: Some(localizer.text("status-line-apply-theme-colors", None, || {
+                "Apply colors from the active /theme".to_string()
+            })),
             enabled: use_theme_colors,
             orderable: false,
             section_break_after: true,
@@ -363,14 +417,22 @@ impl StatusLineSetupView {
 
         items.extend(preview_data.picker_items(
             status_line_items,
+            localizer,
+            "status-line-item",
             StatusLineItem::description,
             |item| Some(item.preview_item()),
         ));
 
         Self {
             picker: MultiSelectPicker::builder(
-                "Configure Status Line".to_string(),
-                Some("Select which items to display in the status line.".to_string()),
+                localizer.text("status-line-configure-title", None, || {
+                    "Configure Status Line".to_string()
+                }),
+                Some(
+                    localizer.text("status-line-select-items-description", None, || {
+                        "Select which items to display in the status line.".to_string()
+                    }),
+                ),
                 app_event_tx,
             )
             .list_keymap(list_keymap)
@@ -473,6 +535,8 @@ mod tests {
         let configured = ["project", "model-name", "project-name", "invalid"].map(str::to_string);
         let rows = StatusSurfacePreviewData::default().picker_items(
             Some(&configured),
+            crate::i18n::global(),
+            "status-line-item",
             StatusLineItem::description,
             |item| Some(item.preview_item()),
         );
@@ -749,5 +813,45 @@ mod tests {
                 .collect::<Vec<_>>()
                 .join("\n")
         );
+    }
+
+    #[test]
+    fn setup_view_snapshot_uses_zh_hans_localizer() {
+        let localizer = crate::i18n::Localizer::from_ftl(
+            "zh-Hans",
+            concat!(
+                "status-line-item-model-name = 模型\n",
+                "status-line-item-model-description = 当前模型名称\n",
+                "status-line-item-current-dir-name = 当前目录\n",
+                "status-line-item-git-branch-name = Git 分支\n",
+                "status-line-use-theme-colors = 使用主题颜色\n",
+                "status-line-apply-theme-colors = 应用当前 /theme 的颜色\n",
+                "status-line-configure-title = 配置状态栏\n",
+                "status-line-select-items-description = 选择要显示在状态栏中的项目。\n",
+            ),
+        );
+        let (tx_raw, _rx) = unbounded_channel::<AppEvent>();
+        let view = StatusLineSetupView::new_with_localizer(
+            Some(&[
+                StatusLineItem::ModelName.to_string(),
+                StatusLineItem::CurrentDir.to_string(),
+                StatusLineItem::GitBranch.to_string(),
+            ]),
+            /*use_theme_colors*/ true,
+            StatuslineProviderActions::Hidden,
+            StatusSurfacePreviewData::default(),
+            AppEventSender::new(tx_raw),
+            crate::keymap::RuntimeKeymap::defaults().list,
+            &localizer,
+        );
+
+        for (name, width) in [
+            ("status_line_setup_zh_hans_narrow", 32),
+            ("status_line_setup_zh_hans_medium", 72),
+            ("status_line_setup_zh_hans_wide", 120),
+        ] {
+            let rendered = render_lines(&view, width);
+            insta::assert_debug_snapshot!(name, rendered.lines().collect::<Vec<_>>());
+        }
     }
 }

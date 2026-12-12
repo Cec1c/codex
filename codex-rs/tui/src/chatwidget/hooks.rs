@@ -22,7 +22,11 @@ impl ChatWidget {
 
         match result {
             Ok(entry) => self.open_hooks_browser(entry),
-            Err(err) => self.add_error_message(format!("Failed to load hooks: {err}")),
+            Err(err) => self.add_error_message(crate::i18n::tr_format!(
+                "hooks-load-failed",
+                "Failed to load hooks: {error}",
+                error = err
+            )),
         }
     }
 

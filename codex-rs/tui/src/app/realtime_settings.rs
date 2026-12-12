@@ -87,8 +87,11 @@ impl App {
                 .apply()
                 .await
         {
-            self.chat_widget
-                .add_error_message(format!("Failed to save audio setting: {error}"));
+            self.chat_widget.add_error_message(crate::i18n::tr_format!(
+                "audio-save-failed",
+                "Failed to save audio setting: {error}",
+                error = error
+            ));
             return;
         }
         match crate::legacy_core::config::load_config_toml_with_layer_stack(
@@ -116,21 +119,27 @@ impl App {
                 self.local_settings.audio = Ok(audio);
                 self.chat_widget.local_settings.audio = self.local_settings.audio.clone();
                 if channel_overridden {
-                    self.chat_widget.add_error_message("Input device saved, but the input channel is overridden by another configuration layer. Update that override before starting voice.".into());
+                    self.chat_widget.add_error_message(crate::i18n::tr!("audio-input-override", "Input device saved, but the input channel is overridden by another configuration layer. Update that override before starting voice.").into());
                 } else if effective == value {
                     self.chat_widget.add_info_message(
-                        "Audio setting saved. Applies to your next voice conversation.".to_string(),
+                        crate::i18n::tr!(
+                            "audio-setting-saved",
+                            "Audio setting saved. Applies to your next voice conversation."
+                        )
+                        .to_string(),
                         /*hint*/ None,
                     );
                 } else {
                     self.chat_widget.add_error_message(
-                        "Audio setting was saved but is overridden by another configuration layer."
+                        crate::i18n::tr!("audio-setting-override", "Audio setting was saved but is overridden by another configuration layer.")
                             .to_string(),
                     );
                 }
             }
-            Err(error) => self.chat_widget.add_error_message(format!(
-                "Audio setting was saved, but effective settings could not be read: {error}"
+            Err(error) => self.chat_widget.add_error_message(crate::i18n::tr_format!(
+                "audio-effective-read-failed",
+                "Audio setting was saved, but effective settings could not be read: {error}",
+                error = error
             )),
         }
     }
@@ -158,8 +167,11 @@ impl App {
                 origin,
                 kind,
                 result: result.map_err(|_| {
-                    "Could not list audio devices. Check your audio device and voice package."
-                        .to_owned()
+                    crate::i18n::tr!(
+                        "audio-devices-error",
+                        "Could not list audio devices. Check your audio device and voice package."
+                    )
+                    .to_owned()
                 }),
             });
         });

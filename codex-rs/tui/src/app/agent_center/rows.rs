@@ -147,21 +147,21 @@ impl AgentsOverviewView {
         if entries.is_empty() {
             line(
                 if state.connection_notice.is_some() {
-                    "Reconnecting…"
+                    crate::i18n::tr!("agents-reconnecting", "Reconnecting…")
                 } else if state.history.is_some() {
                     "No matching tasks"
                 } else if state.loading && self.rows.is_empty() {
                     if progress_in_footer {
                         ""
                     } else {
-                        "Loading tasks…"
+                        crate::i18n::tr!("agents-loading", "Loading tasks…")
                     }
                 } else if state.refresh_failed {
-                    "Could not load tasks"
+                    crate::i18n::tr!("agents-load-failed", "Could not load tasks")
                 } else if self.rows.is_empty() {
-                    "No tasks yet"
+                    crate::i18n::tr!("agents-empty", "No tasks yet")
                 } else {
-                    "No matching tasks"
+                    crate::i18n::tr!("agents-no-matches", "No matching tasks")
                 }
                 .dim(),
                 area,
@@ -180,7 +180,7 @@ impl AgentsOverviewView {
             let (status, dot) = Self::status(task);
             let opening = opening.filter(|opening| opening.thread_id == task.thread_id);
             let label = if opening.is_some() {
-                "Opening…"
+                crate::i18n::tr!("agents-opening", "Opening…")
             } else {
                 status
             };
@@ -373,7 +373,12 @@ impl AgentsOverviewView {
                 let count = if count == total {
                     count.to_string()
                 } else {
-                    format!("{count} of {total}")
+                    crate::i18n::tr_format!(
+                        "agents-visible-count",
+                        "{count} of {total}",
+                        count = &count,
+                        total = &total
+                    )
                 };
                 let group = if matches!(
                     state.grouping,
@@ -443,7 +448,11 @@ impl AgentsOverviewView {
                     /*height*/ 1,
                 );
                 title.width -= 8;
-                line(Line::from("  voice").style(style), badge, buf);
+                line(
+                    Line::from(crate::i18n::tr!("agents-voice", "  voice")).style(style),
+                    badge,
+                    buf,
+                );
             }
             let title_style = if index == self.selected {
                 style

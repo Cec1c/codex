@@ -65,11 +65,19 @@ impl App {
         let path = cwd.to_path_buf();
         let load = async move {
             let Some(runner) = runner else {
-                return "Failed to compute diff: workspace command runner unavailable".into();
+                return crate::i18n::tr!(
+                    "slash-diff-runner-unavailable",
+                    "Failed to compute diff: workspace command runner unavailable"
+                )
+                .into();
             };
             match get_git_diff(runner.as_ref(), &path, profile.as_deref()).await {
                 Ok((true, text)) => text,
-                Ok((false, _)) => "`/diff` — _not inside a git repository_".into(),
+                Ok((false, _)) => crate::i18n::tr!(
+                    "slash-diff-not-git-repository",
+                    "`/diff` — _not inside a git repository_"
+                )
+                .into(),
                 Err(error) => format!("Failed to compute diff: {error}"),
             }
         };

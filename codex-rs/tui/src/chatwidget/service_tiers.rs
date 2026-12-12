@@ -131,7 +131,13 @@ impl ChatWidget {
             .map(|tier| ServiceTierCommand {
                 id: tier.id.clone(),
                 name: tier.name.to_lowercase(),
-                description: tier.description.clone(),
+                description: if tier.id == "fast" {
+                    crate::i18n::global().text("service-tier-fast-description", None, || {
+                        tier.description.clone()
+                    })
+                } else {
+                    tier.description.clone()
+                },
             })
             .collect()
     }

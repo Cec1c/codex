@@ -34,12 +34,18 @@ struct PreparedSlashCommandArgs {
     source: SlashCommandDispatchSource,
 }
 
-const SIDE_STARTING_CONTEXT_LABEL: &str = "Side starting...";
-const SIDE_SLASH_COMMAND_UNAVAILABLE_HINT: &str =
-    "Press Ctrl+C to return to the main thread first.";
-const GOAL_USAGE_HINT: &str = "Example: /goal improve benchmark coverage";
-const RAW_USAGE: &str = "Usage: /raw [on|off]";
-const USAGE_CHATGPT_LOGIN_REQUIRED: &str = "Sign in with ChatGPT to use /usage.";
+fn slash_text(key: &str, english: &'static str) -> String {
+    crate::i18n::global().text(key, None, || english.to_string())
+}
+
+fn slash_text_with_arg(
+    key: &str,
+    arg_name: &str,
+    arg_value: impl Into<String>,
+    english: impl FnOnce() -> String,
+) -> String {
+    crate::i18n::global().text_with_string_arg(key, arg_name, arg_value, english)
+}
 
 impl ChatWidget {
     pub(crate) fn show_archive_confirmation(
@@ -48,19 +54,26 @@ impl ChatWidget {
         warning: String,
     ) {
         self.bottom_pane.show_selection_view(SelectionViewParams {
-            title: Some("Archive this session?".to_string()),
+            title: Some(
+                crate::i18n::tr!("slash-archive-confirm-title", "Archive this session?")
+                    .to_string(),
+            ),
             subtitle: Some(warning),
             footer_hint: Some(standard_popup_hint_line()),
             items: vec![
                 SelectionItem {
-                    name: "No, don't archive".to_string(),
+                    name: crate::i18n::tr!("slash-archive-cancel", "No, don't archive").to_string(),
                     description: Some("Return to the current session".to_string()),
                     dismiss_on_select: true,
                     ..Default::default()
                 },
                 SelectionItem {
-                    name: "Yes, archive".to_string(),
-                    description: Some("Archive this session now".to_string()),
+                    name: crate::i18n::tr!("slash-archive-session-confirm", "Yes, archive")
+                        .to_string(),
+                    description: Some(
+                        crate::i18n::tr!("slash-archive-now", "Archive this session now")
+                            .to_string(),
+                    ),
                     actions: vec![Box::new(move |tx| {
                         tx.send(match side_thread_id {
                             Some(thread_id) => AppEvent::ArchiveSideThread(thread_id),
@@ -91,9 +104,16 @@ impl ChatWidget {
 
     pub(super) fn handle_service_tier_command_dispatch(&mut self, command: ServiceTierCommand) {
         if self.active_side_conversation {
-            self.add_error_message(format!(
-                "'/{}' is unavailable in side conversations. {SIDE_SLASH_COMMAND_UNAVAILABLE_HINT}",
-                command.name
+            let command_name = command.name;
+            self.add_error_message(slash_text_with_arg(
+                "slash-command-unavailable-side",
+                "command",
+                command_name.clone(),
+                || {
+                    format!(
+                        "'/{command_name}' is unavailable in side conversations. Press Ctrl+C to return to the main thread first."
+                    )
+                },
             ));
             self.bottom_pane.drain_pending_submission_state();
             self.bottom_pane.record_pending_slash_command_history();
@@ -170,8 +190,14 @@ impl ChatWidget {
     fn apply_plan_slash_command(&mut self) -> bool {
         if !self.collaboration_modes_enabled() {
             self.add_info_message(
-                "Collaboration modes are disabled.".to_string(),
-                Some("Enable collaboration modes to use /plan.".to_string()),
+                slash_text(
+                    "slash-plan-collaboration-disabled",
+                    "Collaboration modes are disabled.",
+                ),
+                Some(slash_text(
+                    "slash-plan-enable-collaboration-hint",
+                    "Enable collaboration modes to use /plan.",
+                )),
             );
             return false;
         }
@@ -180,7 +206,7 @@ impl ChatWidget {
             true
         } else {
             self.add_info_message(
-                "Plan mode unavailable right now.".to_string(),
+                slash_text("slash-plan-unavailable", "Plan mode unavailable right now."),
                 /*hint*/ None,
             );
             false
@@ -192,7 +218,10 @@ impl ChatWidget {
         parent_thread_id: ThreadId,
         user_message: Option<UserMessage>,
     ) {
-        self.set_side_conversation_context_label(Some(SIDE_STARTING_CONTEXT_LABEL.to_string()));
+        self.set_side_conversation_context_label(Some(slash_text(
+            "slash-side-starting",
+            "Side starting...",
+        )));
         self.request_redraw();
         self.app_event_tx.send(AppEvent::StartSide {
             parent_thread_id,
@@ -212,8 +241,11 @@ impl ChatWidget {
     fn request_empty_side_conversation(&mut self, cmd: SlashCommand) {
         let Some(parent_thread_id) = self.thread_id else {
             let command = cmd.command();
-            self.add_error_message(format!(
-                "'/{command}' is unavailable before the session starts."
+            self.add_error_message(slash_text_with_arg(
+                "slash-command-unavailable-before-session",
+                "command",
+                command,
+                || format!("'/{command}' is unavailable before the session starts."),
             ));
             return;
         };
@@ -268,9 +300,12 @@ impl ChatWidget {
             return;
         }
         if self.slash_command_blocked_by_active_task(cmd, source) {
-            let message = format!(
-                "'/{}' is disabled while a task is in progress.",
-                cmd.command()
+            let command = cmd.command();
+            let message = slash_text_with_arg(
+                "slash-command-disabled-during-task",
+                "command",
+                command,
+                || format!("'/{command}' is disabled while a task is in progress."),
             );
             self.add_to_history(history_cell::new_error_event(message));
             // Retain attachments when the composer has deferred consuming the draft.
@@ -347,30 +382,55 @@ impl ChatWidget {
                     return;
                 }
                 let warning = if self.bottom_pane.is_task_running() {
-                    "This will stop the current turn and archive the session."
+                    crate::i18n::tr!(
+                        "archive-stop-turn",
+                        "This will stop the current turn and archive the session."
+                    )
                 } else {
-                    "Are you sure? This will archive the current session"
+                    crate::i18n::tr!(
+                        "slash-archive-session-subtitle",
+                        "Are you sure? This will archive the current session"
+                    )
                 };
                 self.show_archive_confirmation(/*side_thread_id*/ None, warning.to_string());
             }
             SlashCommand::Delete => {
                 self.bottom_pane.show_selection_view(SelectionViewParams {
-                    title: Some("Delete this session?".to_string()),
-                    subtitle: Some(
-                        "Also deletes subagents and saved side chats. Cannot be undone."
+                    title: Some(
+                        crate::i18n::tr!("slash-delete-confirm-title", "Delete this session?")
                             .to_string(),
+                    ),
+                    subtitle: Some(
+                        crate::i18n::tr!(
+                            "slash-delete-with-side-chats",
+                            "Also deletes subagents and saved side chats. Cannot be undone."
+                        )
+                        .to_string(),
                     ),
                     footer_hint: Some(standard_popup_hint_line()),
                     items: vec![
                         SelectionItem {
-                            name: "No, keep this session".to_string(),
-                            description: Some("Return to the current session".to_string()),
+                            name: slash_text("slash-delete-cancel", "No, keep this session"),
+                            description: Some(slash_text(
+                                "slash-return-current-session",
+                                "Return to the current session",
+                            )),
                             dismiss_on_select: true,
                             ..Default::default()
                         },
                         SelectionItem {
-                            name: "Yes, delete and return to command center".to_string(),
-                            description: Some("Permanently delete this session now".to_string()),
+                            name: crate::i18n::tr!(
+                                "slash-delete-return-center",
+                                "Yes, delete and return to command center"
+                            )
+                            .to_string(),
+                            description: Some(
+                                crate::i18n::tr!(
+                                    "slash-delete-now",
+                                    "Permanently delete this session now"
+                                )
+                                .to_string(),
+                            ),
                             actions: vec![Box::new(|tx| {
                                 tx.send(AppEvent::DeleteCurrentThread);
                             })],
@@ -396,9 +456,10 @@ impl ChatWidget {
             }
             SlashCommand::App => {
                 let Some(thread_id) = self.thread_id else {
-                    self.add_error_message(
-                        "Session is still starting; try /app again in a moment.".to_string(),
-                    );
+                    self.add_error_message(slash_text(
+                        "slash-app-session-starting",
+                        "Session is still starting; try /app again in a moment.",
+                    ));
                     return;
                 };
                 self.app_event_tx
@@ -468,8 +529,11 @@ impl ChatWidget {
                     self.append_message_history_entry("/goal".to_string());
                 } else {
                     self.add_info_message(
-                        GOAL_USAGE.to_string(),
-                        Some(GOAL_USAGE_HINT.to_string()),
+                        slash_text("slash-goal-usage", GOAL_USAGE),
+                        Some(slash_text(
+                            "slash-goal-usage-hint",
+                            "Example: /goal improve benchmark coverage",
+                        )),
                     );
                 }
             }
@@ -518,9 +582,10 @@ impl ChatWidget {
                     else {
                         // Avoid panicking in interactive UI; treat this as a recoverable
                         // internal error.
-                        self.add_error_message(
-                            "Internal error: missing the 'auto' approval preset.".to_string(),
-                        );
+                        self.add_error_message(slash_text(
+                            "slash-elevated-sandbox-missing-preset",
+                            "Internal error: missing the 'auto' approval preset.",
+                        ));
                         return;
                     };
 
@@ -648,6 +713,9 @@ impl ChatWidget {
             SlashCommand::Theme => {
                 self.open_theme_picker();
             }
+            SlashCommand::Language => {
+                self.open_language_picker();
+            }
             SlashCommand::Pets => {
                 self.open_pets_picker();
             }
@@ -658,10 +726,16 @@ impl ChatWidget {
                 self.clean_background_terminals();
             }
             SlashCommand::MemoryDrop => {
-                self.add_app_server_stub_message("Memory maintenance");
+                self.add_app_server_stub_message(&slash_text(
+                    "slash-memory-maintenance",
+                    "Memory maintenance",
+                ));
             }
             SlashCommand::MemoryUpdate => {
-                self.add_app_server_stub_message("Memory maintenance");
+                self.add_app_server_stub_message(&slash_text(
+                    "slash-memory-maintenance",
+                    "Memory maintenance",
+                ));
             }
             SlashCommand::Mcp => {
                 self.add_mcp_output(McpServerStatusDetail::ToolsAndAuthOnly);
@@ -682,13 +756,22 @@ impl ChatWidget {
             }
             SlashCommand::Rollout => {
                 if let Some(path) = self.rollout_path() {
+                    let path = path.display().to_string();
                     self.add_info_message(
-                        format!("Current rollout path: {}", path.display()),
+                        slash_text_with_arg(
+                            "slash-rollout-current-path",
+                            "path",
+                            path.clone(),
+                            || format!("Current rollout path: {path}"),
+                        ),
                         /*hint*/ None,
                     );
                 } else {
                     self.add_info_message(
-                        "Rollout path is not available yet.".to_string(),
+                        slash_text(
+                            "slash-rollout-path-unavailable",
+                            "Rollout path is not available yet.",
+                        ),
                         /*hint*/ None,
                     );
                 }
@@ -752,9 +835,12 @@ impl ChatWidget {
             return;
         }
         if self.slash_command_blocked_by_active_task(cmd, SlashCommandDispatchSource::Live) {
-            let message = format!(
-                "'/{}' is disabled while a task is in progress.",
-                cmd.command()
+            let command = cmd.command();
+            let message = slash_text_with_arg(
+                "slash-command-disabled-during-task",
+                "command",
+                command,
+                || format!("'/{command}' is disabled while a task is in progress."),
             );
             self.add_to_history(history_cell::new_error_event(message));
             self.request_redraw();
@@ -915,9 +1001,10 @@ impl ChatWidget {
                         Some(view) => self
                             .app_event_tx
                             .send(AppEvent::OpenAnalytics { view: Some(view) }),
-                        None => self.add_error_message(
-                            "Usage: /usage [daily|weekly|cumulative]".to_string(),
-                        ),
+                        None => self.add_error_message(slash_text(
+                            "slash-usage-help",
+                            "Usage: /usage [daily|weekly|cumulative]",
+                        )),
                     }
                 }
             }
@@ -996,13 +1083,17 @@ impl ChatWidget {
                     ) {
                         Ok(runtime_keymap) => self.open_keymap_debug(&runtime_keymap),
                         Err(err) => {
-                            self.add_error_message(format!(
-                                "Invalid `tui.keymap` configuration: {err}"
+                            self.add_error_message(slash_text_with_arg(
+                                "slash-keymap-invalid-config",
+                                "error",
+                                err.to_string(),
+                                || format!("Invalid `tui.keymap` configuration: {err}"),
                             ));
                         }
                     }
                 }
-                _ => self.add_error_message("Usage: /keymap [debug]".to_string()),
+                _ => self
+                    .add_error_message(slash_text("slash-keymap-help", "Usage: /keymap [debug]")),
             },
             SlashCommand::Raw => match trimmed.to_ascii_lowercase().as_str() {
                 "on" => {
@@ -1013,7 +1104,7 @@ impl ChatWidget {
                     self.set_raw_output_mode_and_notify(/*enabled*/ false);
                     self.emit_raw_output_mode_changed(/*enabled*/ false);
                 }
-                _ => self.add_error_message(RAW_USAGE.to_string()),
+                _ => self.add_error_message(slash_text("slash-raw-help", "Usage: /raw [on|off]")),
             },
             SlashCommand::Rename if !trimmed.is_empty() => {
                 if !self.ensure_thread_rename_allowed() {
@@ -1022,7 +1113,10 @@ impl ChatWidget {
                 self.session_telemetry
                     .counter("codex.thread.rename", /*inc*/ 1, &[]);
                 let Some(name) = normalize_thread_name(&args) else {
-                    self.add_error_message("Thread name cannot be empty.".to_string());
+                    self.add_error_message(slash_text(
+                        "slash-rename-empty",
+                        "Thread name cannot be empty.",
+                    ));
                     return;
                 };
                 self.app_event_tx.set_thread_name(name);
@@ -1076,7 +1170,7 @@ impl ChatWidget {
                     self.reasoning_buffer.clear();
                     self.reasoning_header = None;
                     self.reasoning_summary_parts.clear();
-                    self.set_status_header(String::from("Working"));
+                    self.set_status_header(slash_text("slash-working-status", "Working"));
                     self.submit_user_message_with_shell_escape_policy(
                         user_message,
                         ShellEscapePolicy::Disallow,
@@ -1118,10 +1212,11 @@ impl ChatWidget {
                 if let Some(command) = control_command {
                     let Some(thread_id) = self.thread_id else {
                         self.add_info_message(
-                            GOAL_USAGE.to_string(),
-                            Some(
-                                "The session must start before you can change a goal.".to_string(),
-                            ),
+                            slash_text("slash-goal-usage", GOAL_USAGE),
+                            Some(slash_text(
+                                "slash-goal-change-before-session",
+                                "The session must start before you can change a goal.",
+                            )),
                         );
                         if source == SlashCommandDispatchSource::Live {
                             self.clear_live_goal_submission();
@@ -1178,8 +1273,11 @@ impl ChatWidget {
                         self.clear_live_goal_submission();
                     } else {
                         self.add_info_message(
-                            GOAL_USAGE.to_string(),
-                            Some("The session must start before you can set a goal.".to_string()),
+                            slash_text("slash-goal-usage", GOAL_USAGE),
+                            Some(slash_text(
+                                "slash-goal-set-before-session",
+                                "The session must start before you can set a goal.",
+                            )),
                         );
                     }
                     return;
@@ -1198,8 +1296,11 @@ impl ChatWidget {
             SlashCommand::Side | SlashCommand::Btw if !trimmed.is_empty() => {
                 let Some(parent_thread_id) = self.thread_id else {
                     let command = cmd.command();
-                    self.add_error_message(format!(
-                        "'/{command}' is unavailable before the session starts."
+                    self.add_error_message(slash_text_with_arg(
+                        "slash-command-unavailable-before-session",
+                        "command",
+                        command,
+                        || format!("'/{command}' is unavailable before the session starts."),
                     ));
                     return;
                 };
@@ -1232,6 +1333,12 @@ impl ChatWidget {
             }
             SlashCommand::Pets if !trimmed.is_empty() => {
                 self.select_pet_by_id(args);
+            }
+            SlashCommand::Language => {
+                match crate::i18n::save_language_preference(&self.config.codex_home, trimmed) {
+                    Ok(message) => self.add_info_message(message, /*hint*/ None),
+                    Err(message) => self.add_error_message(message),
+                }
             }
             _ => self.dispatch_command_from_source(cmd, source),
         }
@@ -1282,12 +1389,17 @@ impl ChatWidget {
         let Some(command) =
             find_slash_command(name, self.builtin_command_flags(), &service_tier_commands)
         else {
-            self.add_info_message(
-                format!(
-                    r#"Unrecognized command '/{name}'. Type "/" for a list of supported commands."#
-                ),
-                /*hint*/ None,
+            let message = crate::i18n::global().text_with_string_arg(
+                "slash-unrecognized-command",
+                "name",
+                name,
+                || {
+                    format!(
+                        r#"Unrecognized command '/{name}'. Type "/" for a list of supported commands."#
+                    )
+                },
             );
+            self.add_info_message(message, /*hint*/ None);
             return QueueDrain::Continue;
         };
 
@@ -1380,7 +1492,10 @@ impl ChatWidget {
         if self.has_codex_backend_auth {
             return true;
         }
-        self.add_error_message(USAGE_CHATGPT_LOGIN_REQUIRED.to_string());
+        self.add_error_message(slash_text(
+            "slash-usage-chatgpt-login-required",
+            "Sign in with ChatGPT to use /usage.",
+        ));
         false
     }
 
@@ -1467,6 +1582,7 @@ impl ChatWidget {
             | SlashCommand::Config
             | SlashCommand::Theme
             | SlashCommand::Tui
+            | SlashCommand::Language
             | SlashCommand::Pets => QueueDrain::Stop,
         }
     }
@@ -1475,9 +1591,16 @@ impl ChatWidget {
         if !self.active_side_conversation || cmd.available_in_side_conversation() {
             return true;
         }
-        self.add_error_message(format!(
-            "'/{}' is unavailable in side conversations. {SIDE_SLASH_COMMAND_UNAVAILABLE_HINT}",
-            cmd.command()
+        let command = cmd.command();
+        self.add_error_message(slash_text_with_arg(
+            "slash-command-unavailable-side",
+            "command",
+            command,
+            || {
+                format!(
+                    "'/{command}' is unavailable in side conversations. Press Ctrl+C to return to the main thread first."
+                )
+            },
         ));
         if !cmd.requires_dispatch_validation() {
             self.bottom_pane.drain_pending_submission_state();
@@ -1491,8 +1614,11 @@ impl ChatWidget {
         }
 
         let command = cmd.command();
-        self.add_error_message(format!(
-            "'/{command}' is unavailable while code review is running."
+        self.add_error_message(slash_text_with_arg(
+            "slash-command-unavailable-review",
+            "command",
+            command,
+            || format!("'/{command}' is unavailable while code review is running."),
         ));
         self.bottom_pane.drain_pending_submission_state();
         false

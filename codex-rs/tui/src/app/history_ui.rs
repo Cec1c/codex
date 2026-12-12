@@ -185,6 +185,7 @@ impl App {
             version,
         )
         .with_yolo_mode(history_cell::is_yolo_mode(&self.config))
+        .with_fast_mode(self.chat_widget.current_service_tier() == Some("fast"))
     }
 
     pub(super) fn clear_ui_header_lines(&self, width: u16) -> Vec<Line<'static>> {

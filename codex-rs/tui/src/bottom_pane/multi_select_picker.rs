@@ -82,14 +82,11 @@ use crate::render::Insets;
 use crate::render::RectExt;
 use crate::render::renderable::ColumnRenderable;
 use crate::render::renderable::Renderable;
-use crate::style::user_message_style;
+use crate::style::menu_surface_style;
 use crate::text_formatting::truncate_text;
 
 /// Maximum display length for item names before truncation.
 const ITEM_NAME_TRUNCATE_LEN: usize = 21;
-
-/// Placeholder text shown in the search input when empty.
-const SEARCH_PLACEHOLDER: &str = "Type to search";
 
 const SECTION_BREAK_ROW: &str = "  ───────────────────────";
 
@@ -632,7 +629,7 @@ impl Renderable for MultiSelectPicker {
             Layout::vertical([Constraint::Fill(1), Constraint::Length(footer_height)]).areas(area);
 
         Block::default()
-            .style(user_message_style())
+            .style(menu_surface_style())
             .render(content_area, buf);
 
         let header_height = self
@@ -646,7 +643,7 @@ impl Renderable for MultiSelectPicker {
         self.header.render(header_area, buf);
         if search_area.height > 0 {
             let query_span = if self.search_query.is_empty() {
-                SEARCH_PLACEHOLDER.dim()
+                crate::i18n::tr!("multi-select-search", "Type to search").dim()
             } else {
                 self.search_query.clone().into()
             };
@@ -830,7 +827,10 @@ impl MultiSelectPickerBuilder {
         }
 
         let instructions = if self.instructions.is_empty() {
-            let mut spans = vec![key_hint::plain(KeyCode::Char(' ')).into(), " toggle".dim()];
+            let mut spans = vec![
+                key_hint::plain(KeyCode::Char(' ')).into(),
+                crate::i18n::tr!("experimental-toggle-hint", " toggle").dim(),
+            ];
             if self.ordering_enabled
                 && let (Some(left), Some(right)) = (
                     self.keymap.primary_hint(ListAction::MoveLeft),
@@ -843,9 +843,18 @@ impl MultiSelectPickerBuilder {
                     left.display_label(),
                     right.display_label()
                 )));
-                spans.push(" reorder".dim());
+                spans.push(crate::i18n::tr!("multi-select-reorder", " reorder").dim());
             }
-            for (action, label) in [(ListAction::Accept, "save"), (ListAction::Cancel, "cancel")] {
+            for (action, label) in [
+                (
+                    ListAction::Accept,
+                    crate::i18n::tr!("multi-select-save", "save"),
+                ),
+                (
+                    ListAction::Cancel,
+                    crate::i18n::tr!("multi-select-cancel", "cancel"),
+                ),
+            ] {
                 if let Some(hint) = self.keymap.primary_hint(action) {
                     spans.push(" · ".dim());
                     spans.extend(hint.spans());

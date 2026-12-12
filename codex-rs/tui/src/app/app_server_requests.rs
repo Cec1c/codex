@@ -368,13 +368,25 @@ impl PendingAppServerRequests {
                 .remove(&(thread_id.clone(), id.clone()))
                 .map(|request| {
                     let message = if response.permissions.is_empty() {
-                        "You did not grant additional permissions"
+                        crate::i18n::tr!(
+                            "approval-grant-result-denied",
+                            "You did not grant additional permissions"
+                        )
                     } else if response.strict_auto_review {
-                        "You granted additional permissions with strict auto review"
+                        crate::i18n::tr!(
+                            "approval-grant-result-strict-review",
+                            "You granted additional permissions with strict auto review"
+                        )
                     } else if response.scope == PermissionGrantScope::Session {
-                        "You granted additional permissions for this session"
+                        crate::i18n::tr!(
+                            "approval-grant-result-session",
+                            "You granted additional permissions for this session"
+                        )
                     } else {
-                        "You granted additional permissions"
+                        crate::i18n::tr!(
+                            "approval-grant-result-turn",
+                            "You granted additional permissions"
+                        )
                     };
                     Ok::<PendingResolution, String>(PendingResolution {
                         request,

@@ -19,6 +19,8 @@
 //! loss cancels the pending paste; a late clipboard result cannot overwrite newer input.
 //! Pending WSL image pastes track disjoint edits, preserve selection and guard submission.
 //! The live voice strip renders after effort ignition, followed by the Astra sparkle when eligible.
+//! The CCU Claude layout uses a fixed prompt and two rules, hiding decorative ignition and sparkle
+//! effects while preserving the same input, attachment, and voice state machines.
 //! Owned transcripts keep persistent status below the composer and hints on a separate final row.
 //! Shortcut help opens a grouped action list above the composer and can switch to a keyboard.
 //! Its close hint replaces the final shortcuts row so input and persistent status stay anchored.
@@ -429,6 +431,7 @@ use crate::render::Insets;
 use crate::render::RectExt;
 use crate::render::renderable::Renderable;
 use crate::slash_command::SlashCommand;
+use crate::style::composer_style;
 use crate::style::user_message_style;
 use codex_protocol::ThreadId;
 use codex_protocol::user_input::ByteRange;
@@ -3195,8 +3198,15 @@ impl ChatComposer {
                 .slash_input()
                 .validate_submission(&text, input_starts_with_space)
         {
-            let message = format!(
-                r#"Unrecognized command '/{name}'. Type "/" for a list of supported commands."#
+            let message = crate::i18n::global().text_with_string_arg(
+                "slash-unrecognized-command",
+                "name",
+                name.as_str(),
+                || {
+                    format!(
+                        r#"Unrecognized command '/{name}'. Type "/" for a list of supported commands."#
+                    )
+                },
             );
             self.app_event_tx.send(AppEvent::InsertHistoryCell(Box::new(
                 history_cell::new_info_event(message, /*hint*/ None),
@@ -4948,7 +4958,7 @@ impl ChatComposer {
             selection.register(status.intersection(buf.area), changed);
             selection.register(footer_rect.intersection(buf.area), changed);
         }
-        let style = user_message_style();
+        let style = composer_style();
         let mut block = Block::default().style(style);
         // Mark the padding without guessing a fill that could hide the terminal's cursor.
         if style.bg.is_none() && !textarea_rect.is_empty() {
@@ -4960,6 +4970,9 @@ impl ChatComposer {
             }
         }
         block.render(composer_rect, buf);
+        if let Some(theme) = crate::ccu_theme::active().filter(|theme| theme.claude_layout()) {
+            crate::ccu_welcome::render_composer_rules(composer_rect, buf, theme);
+        }
         if let Some(previews) = options.image_previews {
             previews.render(
                 thumbnails,
@@ -4988,6 +5001,10 @@ impl ChatComposer {
             let prompt = if self.draft.input_enabled {
                 if self.draft.is_bash_mode {
                     Span::from("!").light_red().bold()
+                } else if crate::ccu_theme::active()
+                    .is_some_and(crate::ccu_theme::CcuTheme::claude_layout)
+                {
+                    "❯".into()
                 } else if self.luna_reserve_active {
                     // Reserve keeps one arrow at every reasoning effort; only its foreground changes.
                     "›"
@@ -5103,6 +5120,7 @@ impl ChatComposer {
             }
         }
         if matches!(self.popups.active, ActivePopup::None)
+            && !crate::ccu_theme::active().is_some_and(crate::ccu_theme::CcuTheme::claude_layout)
             && let Some(ignition) = &self.effort_ignition
             && !ignition.is_finished()
         {
@@ -5125,12 +5143,14 @@ impl ChatComposer {
         }
         drop(state);
         self.render_voice_strip(composer_rect, buf);
-        self.render_sparkle(
-            composer_rect,
-            textarea_rect,
-            self.cursor_pos_with_options(area, options),
-            buf,
-        );
+        if !crate::ccu_theme::active().is_some_and(crate::ccu_theme::CcuTheme::claude_layout) {
+            self.render_sparkle(
+                composer_rect,
+                textarea_rect,
+                self.cursor_pos_with_options(area, options),
+                buf,
+            );
+        }
         if options.unfocused {
             buf.set_style(composer_rect, crate::style::quiet_workspace_style());
         } else if options.footer.is_some_and(|footer| footer.is_interactive) {

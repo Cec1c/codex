@@ -580,6 +580,13 @@ async fn astra_picker_confirms_the_model_at_application_after_an_automatic_updat
 
 #[test]
 fn astra_picker_xhigh_applies_on_a_bounded_stack() -> Result<()> {
+    for model in ["gpt-6-astra", "gpt-6.3-astra"] {
+        verify_astra_picker_on_bounded_stack(model)?;
+    }
+    Ok(())
+}
+
+fn verify_astra_picker_on_bounded_stack(model: &'static str) -> Result<()> {
     const STACK_SIZE: usize = 4 * 1024 * 1024;
     const SERVER_STACK_SIZE: usize = 8 * 1024 * 1024;
     const WORKER_THREADS: usize = 1;
@@ -587,7 +594,7 @@ fn astra_picker_xhigh_applies_on_a_bounded_stack() -> Result<()> {
     std::thread::Builder::new()
         .name("astra-picker".into())
         .stack_size(STACK_SIZE)
-        .spawn(|| {
+        .spawn(move || {
             let runtime = tokio::runtime::Builder::new_multi_thread()
                 .worker_threads(WORKER_THREADS)
                 .thread_stack_size(SERVER_STACK_SIZE)
@@ -608,7 +615,7 @@ fn astra_picker_xhigh_applies_on_a_bounded_stack() -> Result<()> {
                 .await?;
 
                 let mut preset = crate::test_support::TEST_MODEL_PRESETS[0].clone();
-                preset.model = "gpt-6-astra".into();
+                preset.model = model.into();
                 preset.default_reasoning_effort = ReasoningEffortConfig::XHigh;
                 preset.supported_reasoning_efforts = vec![
                     ReasoningEffortPreset {
@@ -641,7 +648,7 @@ fn astra_picker_xhigh_applies_on_a_bounded_stack() -> Result<()> {
                         app.chat_widget.current_model(),
                         app.chat_widget.current_reasoning_effort(),
                     ),
-                    ("gpt-6-astra", Some(ReasoningEffortConfig::XHigh)),
+                    (model, Some(ReasoningEffortConfig::XHigh)),
                 );
                 server.shutdown().await?;
                 Ok(())

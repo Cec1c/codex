@@ -127,13 +127,17 @@ impl Renderable for AgentsOverviewView {
         if state.editing_metadata() && !layout.search.is_empty() {
             if state.rename_target.is_some() {
                 let mut area = layout.search;
-                let prefix_width = 9.min(area.width);
+                let prefix_width = crate::width::display_width(crate::i18n::tr!(
+                    "agents-rename-prompt",
+                    "Rename › "
+                ))
+                .min(usize::from(area.width)) as u16;
                 area.x += prefix_width;
                 area.width -= prefix_width;
                 return state.input.cursor_pos(area);
             }
             let input = &state.search;
-            let prefix = "Search › ";
+            let prefix = crate::i18n::tr!("agents-search-prompt", "Search › ");
             let available = usize::from(layout.search.width).saturating_sub(prefix.width() + 1);
             return Some((
                 layout.search.x
@@ -172,10 +176,10 @@ impl Renderable for AgentsOverviewView {
         };
         const DIRECTORY: &str = "Directory";
         let grouping = match state.grouping {
-            AgentsOverviewGrouping::Project => "Project",
+            AgentsOverviewGrouping::Project => crate::i18n::tr!("ui-project", "Project"),
             AgentsOverviewGrouping::Directory => DIRECTORY,
-            AgentsOverviewGrouping::Status => "Status",
-            AgentsOverviewGrouping::Model => "Model",
+            AgentsOverviewGrouping::Status => crate::i18n::tr!("ui-status", "Status"),
+            AgentsOverviewGrouping::Model => crate::i18n::tr!("ui-model", "Model"),
         };
         let hint = self
             .agents_keymap
@@ -188,10 +192,19 @@ impl Renderable for AgentsOverviewView {
         // groups or moving focus should keep the title in place.
         let label = |key_width| {
             [
-                ("Agent command center", "  Group: "),
-                ("Command Center", "  by "),
-                ("Command Center", "  "),
-                ("Group:", " "),
+                (
+                    crate::i18n::tr!("agents-command-center", "Agent command center"),
+                    crate::i18n::tr!("agents-group-prefix", "  Group: "),
+                ),
+                (
+                    crate::i18n::tr!("agents-center-short", "Command Center"),
+                    crate::i18n::tr!("agents-group-by", "  by "),
+                ),
+                (
+                    crate::i18n::tr!("agents-center-short", "Command Center"),
+                    "  ",
+                ),
+                (crate::i18n::tr!("agents-group-compact", "Group:"), " "),
             ]
             .into_iter()
             .find(|(title, prefix)| {
@@ -286,7 +299,7 @@ impl Renderable for AgentsOverviewView {
             .or_else(|| {
                 state
                     .creating_worktree
-                    .then(|| "Creating worktree…".to_owned())
+                    .then(|| crate::i18n::tr!("worktree-creating", "Creating worktree…").to_owned())
             })
             .or_else(|| {
                 state.removal.map(|action| match action {
@@ -300,7 +313,9 @@ impl Renderable for AgentsOverviewView {
             })
             .or_else(|| {
                 let failed = state.refresh_failed || history.is_some_and(|s| s.failed);
-                (failed && !state.loading).then(|| "Error loading tasks".to_owned())
+                (failed && !state.loading).then(|| {
+                    crate::i18n::tr!("agents-load-error", "Error loading tasks").to_owned()
+                })
             })
             .or_else(|| state.server_version_notice.clone());
         let footer = inset(layout.footer);
@@ -333,7 +348,12 @@ impl Renderable for AgentsOverviewView {
             );
         let progress = opening
             .filter(|_| can_show_progress && !opening_visible)
-            .map(|task| ("Opening task…", task.started_at))
+            .map(|task| {
+                (
+                    crate::i18n::tr!("agents-opening-task", "Opening task…"),
+                    task.started_at,
+                )
+            })
             .or(discovery);
         if let Some((label, started_at)) = progress {
             let glyph = self.dock_loading_glyph(started_at);

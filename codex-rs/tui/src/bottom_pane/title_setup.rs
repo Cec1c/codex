@@ -256,12 +256,20 @@ pub(crate) fn terminal_title_setup(
 ) -> MultiSelectPicker {
     let items = preview_data.picker_items(
         title_items,
+        crate::i18n::global(),
+        "title-item",
         TerminalTitleItem::description,
         TerminalTitleItem::preview_item,
     );
     MultiSelectPicker::builder(
-        "Configure Terminal Title".to_string(),
-        Some("Select which items to display in the terminal title.".to_string()),
+        crate::i18n::tr!("title-setup-title", "Configure Terminal Title").to_string(),
+        Some(
+            crate::i18n::tr!(
+                "title-setup-subtitle",
+                "Select which items to display in the terminal title."
+            )
+            .to_string(),
+        ),
         app_event_tx,
     )
     .list_keymap(list_keymap)

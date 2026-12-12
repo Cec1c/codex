@@ -200,92 +200,161 @@ fn bindings(props: &FooterProps) -> [(&'static str, Vec<Entry>); 3] {
         hint => hint,
     };
     let compose = vec![
-        Entry::key(key_hint::plain(K::Char('/')), "Commands"),
-        Entry::key(key_hint::plain(K::Char('@')), "Mention files"),
-        Entry::key(key_hint::plain(K::Char('!')), "Shell command"),
-        Entry::hint(hints.insert_newline, "New line"),
-        Entry::hint(hints.shortcut_guide.paste_image, "Paste image"),
-        Entry::hint(hints.external_editor, "External editor"),
-        Entry::hint(hints.history_search, "Search history"),
-        Entry::hint(edit_previous, "Edit last message"),
+        Entry::key(
+            key_hint::plain(K::Char('/')),
+            crate::i18n::tr!("shortcuts-commands", "Commands"),
+        ),
+        Entry::key(
+            key_hint::plain(K::Char('@')),
+            crate::i18n::tr!("shortcuts-mention", "Mention files"),
+        ),
+        Entry::key(
+            key_hint::plain(K::Char('!')),
+            crate::i18n::tr!("shortcuts-shell", "Shell command"),
+        ),
+        Entry::hint(
+            hints.insert_newline,
+            crate::i18n::tr!("shortcuts-newline", "New line"),
+        ),
+        Entry::hint(
+            hints.shortcut_guide.paste_image,
+            crate::i18n::tr!("shortcuts-paste-image", "Paste image"),
+        ),
+        Entry::hint(
+            hints.external_editor,
+            crate::i18n::tr!("shortcuts-editor", "External editor"),
+        ),
+        Entry::hint(
+            hints.history_search,
+            crate::i18n::tr!("shortcuts-history", "Search history"),
+        ),
+        Entry::hint(
+            edit_previous,
+            crate::i18n::tr!("shortcuts-edit-last", "Edit last message"),
+        ),
     ];
 
     let session = vec![
         Entry::hint(
             hints.queue,
             if props.is_task_running || props.queue_submissions {
-                "Queue message"
+                crate::i18n::tr!("shortcuts-queue", "Queue message")
             } else {
-                "Send message"
+                crate::i18n::tr!("shortcuts-send", "Send message")
             },
         ),
         Entry::hint(
             props
                 .collaboration_modes_enabled
                 .then_some(key_hint::shift(K::Tab).into()),
-            "Change mode",
+            crate::i18n::tr!("shortcuts-mode", "Change mode"),
         ),
-        Entry::hint(hints.reasoning_down, "Less reasoning"),
-        Entry::hint(hints.reasoning_up, "More reasoning"),
-        Entry::hint(hints.toggle_voice, "Voice"),
-        Entry::hint(hints.agents, "Agents (empty prompt)"),
+        Entry::hint(
+            hints.reasoning_down,
+            crate::i18n::tr!("shortcuts-reasoning-less", "Less reasoning"),
+        ),
+        Entry::hint(
+            hints.reasoning_up,
+            crate::i18n::tr!("shortcuts-reasoning-more", "More reasoning"),
+        ),
+        Entry::hint(
+            hints.toggle_voice,
+            crate::i18n::tr!("shortcuts-voice", "Voice"),
+        ),
+        Entry::hint(
+            hints.agents,
+            crate::i18n::tr!("shortcuts-agents", "Agents (empty prompt)"),
+        ),
         Entry::pair(
-            "Subagents (empty prompt)",
+            crate::i18n::tr!("shortcuts-subagents", "Subagents (empty prompt)"),
             [
-                (previous_agent_shortcut(), "Previous subagent"),
-                (next_agent_shortcut(), "Next subagent"),
+                (
+                    previous_agent_shortcut(),
+                    crate::i18n::tr!("shortcuts-prev-subagent", "Previous subagent"),
+                ),
+                (
+                    next_agent_shortcut(),
+                    crate::i18n::tr!("shortcuts-next-subagent", "Next subagent"),
+                ),
             ],
         ),
-        Entry::hint(hints.focus_activity, "Inspect activity"),
+        Entry::hint(
+            hints.focus_activity,
+            crate::i18n::tr!("shortcuts-inspect", "Inspect activity"),
+        ),
         Entry::key(
             key_hint::ctrl(K::Char('c')),
             if props.is_task_running {
-                "Interrupt"
+                crate::i18n::tr!("shortcuts-interrupt", "Interrupt")
             } else {
-                "Quit"
+                crate::i18n::tr!("ui-quit", "Quit")
             },
         ),
     ];
 
     let alt_shift = KeyModifiers::ALT | KeyModifiers::SHIFT;
     let transcript = vec![
-        Entry::hint(hints.show_transcript, "Open transcript"),
-        Entry::hint(hints.find_transcript, "Find text"),
+        Entry::hint(
+            hints.show_transcript,
+            crate::i18n::tr!("shortcuts-open-transcript", "Open transcript"),
+        ),
+        Entry::hint(
+            hints.find_transcript,
+            crate::i18n::tr!("shortcuts-find", "Find text"),
+        ),
         Entry::pair(
-            "Scroll",
+            crate::i18n::tr!("shortcuts-scroll", "Scroll"),
             [
-                (key_hint::plain(K::PageUp), "Transcript page up"),
-                (key_hint::plain(K::PageDown), "Transcript page down"),
+                (
+                    key_hint::plain(K::PageUp),
+                    crate::i18n::tr!("shortcuts-transcript-page-up", "Transcript page up"),
+                ),
+                (
+                    key_hint::plain(K::PageDown),
+                    crate::i18n::tr!("shortcuts-transcript-page-down", "Transcript page down"),
+                ),
             ],
         ),
-        Entry::key(key_hint::ctrl(K::Char(' ')), "Start selection"),
+        Entry::key(
+            key_hint::ctrl(K::Char(' ')),
+            crate::i18n::tr!("shortcuts-selection", "Start selection"),
+        ),
         Entry::pair(
-            "Top / latest",
+            crate::i18n::tr!("shortcuts-top-latest", "Top / latest"),
             [
-                (key_hint::ctrl(K::Home), "Top of transcript"),
-                (key_hint::ctrl(K::End), "Latest in transcript"),
+                (
+                    key_hint::ctrl(K::Home),
+                    crate::i18n::tr!("shortcuts-transcript-top", "Top of transcript"),
+                ),
+                (
+                    key_hint::ctrl(K::End),
+                    crate::i18n::tr!("shortcuts-transcript-latest", "Latest in transcript"),
+                ),
             ],
         ),
         // Keep both jump alternatives: the terminal may be on another OS over SSH.
         Entry::pair(
-            "Top / latest",
+            crate::i18n::tr!("shortcuts-top-latest", "Top / latest"),
             [
                 (
                     KeyBinding::new(K::Char(','), alt_shift),
-                    "Top of transcript",
+                    crate::i18n::tr!("shortcuts-transcript-top", "Top of transcript"),
                 ),
                 (
                     KeyBinding::new(K::Char('.'), alt_shift),
-                    "Latest in transcript",
+                    crate::i18n::tr!("shortcuts-transcript-latest", "Latest in transcript"),
                 ),
             ],
         ),
     ];
 
     [
-        ("Compose", compose),
-        ("Session", session),
-        ("Transcript (open first)", transcript),
+        (crate::i18n::tr!("shortcuts-compose", "Compose"), compose),
+        (crate::i18n::tr!("shortcuts-session", "Session"), session),
+        (
+            crate::i18n::tr!("shortcuts-transcript", "Transcript (open first)"),
+            transcript,
+        ),
     ]
 }
 
@@ -324,7 +393,7 @@ fn guide_lines(props: &FooterProps, width: u16, height: usize) -> Vec<Line<'stat
         return Vec::new();
     };
     let width_usize = usize::from(width.max(1));
-    let mut heading = Line::from("Keyboard shortcuts".bold());
+    let mut heading = Line::from(crate::i18n::tr!("shortcuts-title", "Keyboard shortcuts").bold());
     let footer = footer_lines(width_usize);
     let groups = bindings(props);
     let keys = props.key_hints.shortcut_guide;
@@ -406,7 +475,8 @@ fn guide_lines(props: &FooterProps, width: u16, height: usize) -> Vec<Line<'stat
             result.extend(diagram);
             if empty {
                 result.push(Line::from(
-                    "No shortcuts in this layer".set_style(secondary_text_style()),
+                    crate::i18n::tr!("shortcuts-empty-layer", "No shortcuts in this layer")
+                        .set_style(secondary_text_style()),
                 ));
             }
             if result.len() + footer.len() <= height {
@@ -468,10 +538,14 @@ pub(super) fn close_hint(props: &FooterProps, width: u16) -> Line<'static> {
         line.push_span(" / ".set_style(secondary_text_style()));
     }
     line.extend(key_hint::plain(KeyCode::Esc).spans());
-    line.push_span(" close".set_style(secondary_text_style()));
+    line.push_span(
+        crate::i18n::tr!("shortcuts-close-hint", " close").set_style(secondary_text_style()),
+    );
     if line.width() > usize::from(width) {
         line = Line::from(key_hint::plain(KeyCode::Esc).spans());
-        line.push_span(" close".set_style(secondary_text_style()));
+        line.push_span(
+            crate::i18n::tr!("shortcuts-close-hint", " close").set_style(secondary_text_style()),
+        );
     }
     line
 }
@@ -480,7 +554,8 @@ fn footer_lines(width: usize) -> Vec<Line<'static>> {
     word_wrap_lines(
         [Line::from(vec![
             "/keymap".fg(accent_color()),
-            " customize".set_style(secondary_text_style()),
+            crate::i18n::tr!("shortcuts-customize-hint", " customize")
+                .set_style(secondary_text_style()),
         ])],
         width,
     )
@@ -495,7 +570,13 @@ pub(super) fn render(props: &FooterProps, area: Rect, buf: &mut Buffer) {
         let body_height = height.saturating_sub(footer.len());
         lines.truncate(body_height.saturating_sub(/*rhs*/ 1));
         if body_height > 0 {
-            lines.push(Line::from("… resize to see all").dim());
+            lines.push(
+                Line::from(crate::i18n::tr!(
+                    "agents-resize-hint",
+                    "… resize to see all"
+                ))
+                .dim(),
+            );
         }
         lines.extend(footer);
     }

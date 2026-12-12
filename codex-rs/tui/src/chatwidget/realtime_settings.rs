@@ -70,8 +70,14 @@ impl ChatWidget {
             .collect();
         items.push(back_item(|| AppEvent::OpenRealtimeSettings));
         self.bottom_pane.show_selection_view(SelectionViewParams {
-            title: Some("Select voice".to_string()),
-            subtitle: Some("Applies to your next voice conversation.".into()),
+            title: Some(crate::i18n::tr!("voice-select-title", "Select voice").to_string()),
+            subtitle: Some(
+                crate::i18n::tr!(
+                    "voice-next-conversation",
+                    "Applies to your next voice conversation."
+                )
+                .to_string(),
+            ),
             footer_hint: Some(standard_popup_hint_line()),
             items,
             on_cancel: Some(Box::new(|tx| tx.send(AppEvent::OpenRealtimeSettings))),

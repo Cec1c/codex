@@ -55,6 +55,30 @@ pub(crate) struct FieldFormatter {
     value_indent: String,
 }
 
+fn localized_label(label: &str) -> &str {
+    match label {
+        "Model" => crate::i18n::tr!("status-card-model-label", "Model"),
+        "Directory" => crate::i18n::tr!("status-card-directory-label", "Directory"),
+        "Permissions" => crate::i18n::tr!("status-card-permissions-label", "Permissions"),
+        "Agents.md" => crate::i18n::tr!("status-card-agents-label", "Agents.md"),
+        "Model provider" => crate::i18n::tr!("status-card-model-provider-label", "Model provider"),
+        "Account" => crate::i18n::tr!("status-card-account-label", "Account"),
+        "ChatGPT workspace" => crate::i18n::tr!("status-card-workspace-label", "ChatGPT workspace"),
+        "Thread name" => crate::i18n::tr!("status-card-thread-name-label", "Thread name"),
+        "Session" => crate::i18n::tr!("status-card-session-label", "Session"),
+        "Forked from" => crate::i18n::tr!("status-card-forked-from-label", "Forked from"),
+        "Collaboration mode" => {
+            crate::i18n::tr!("status-card-collaboration-mode-label", "Collaboration mode")
+        }
+        "Token usage" => crate::i18n::tr!("status-card-token-usage-label", "Token usage"),
+        "Context window" => crate::i18n::tr!("status-card-context-window-label", "Context window"),
+        "Server" => crate::i18n::tr!("status-card-remote-label", "Server"),
+        "Limits" => crate::i18n::tr!("status-card-limits-label", "Limits"),
+        "Warning" => crate::i18n::tr!("status-card-warning-label", "Warning"),
+        _ => label,
+    }
+}
+
 impl FieldFormatter {
     pub(crate) fn from_labels<S>(
         labels: impl IntoIterator<Item = S>,
@@ -66,7 +90,7 @@ impl FieldFormatter {
     {
         let label_width = labels
             .into_iter()
-            .map(|label| display_width(label.as_ref()))
+            .map(|label| display_width(localized_label(label.as_ref())))
             .max()
             .unwrap_or(0)
             .min(max_label_width);
@@ -95,7 +119,7 @@ impl FieldFormatter {
         ReportRow {
             field: Some(StatusField {
                 id: StatusFieldId::Named(label),
-                label: label.trim_start().into(),
+                label: localized_label(label).trim_start().into(),
                 value,
             }),
             lines: vec![Line::from(self.full_spans(label, spans))],
@@ -118,6 +142,7 @@ impl FieldFormatter {
     }
 
     pub(crate) fn continuation(&self, mut spans: Vec<Span<'static>>) -> Line<'static> {
+        self.style_value_spans(&mut spans);
         let mut all_spans = Vec::with_capacity(spans.len() + 1);
         all_spans.push(Span::from(self.value_indent.clone()).dim());
         all_spans.append(&mut spans);
@@ -133,8 +158,9 @@ impl FieldFormatter {
         label: &str,
         mut value_spans: Vec<Span<'static>>,
     ) -> Vec<Span<'static>> {
+        self.style_value_spans(&mut value_spans);
         let mut spans = Vec::with_capacity(value_spans.len() + 1);
-        spans.push(self.label_span(label));
+        spans.push(self.label_span(localized_label(label)));
         spans.append(&mut value_spans);
         spans
     }
@@ -195,7 +221,26 @@ impl FieldFormatter {
             buf.push(' ');
         }
 
-        Span::from(buf).dim()
+        if let Some(style) =
+            crate::ccu_theme::active().and_then(|theme| theme.status_card_style("label"))
+        {
+            Span::styled(buf, style)
+        } else {
+            Span::from(buf).dim()
+        }
+    }
+
+    fn style_value_spans(&self, spans: &mut [Span<'static>]) {
+        let Some(style) =
+            crate::ccu_theme::active().and_then(|theme| theme.status_card_style("value"))
+        else {
+            return;
+        };
+        for span in spans {
+            if span.style.fg.is_none() {
+                span.style = span.style.patch(style);
+            }
+        }
     }
 }
 

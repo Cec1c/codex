@@ -39,13 +39,13 @@ use std::borrow::Cow;
 #[path = "mcp_tests.rs"]
 mod tests;
 
-fn mcp_auth_status_label(status: McpAuthStatus) -> &'static str {
+fn mcp_auth_status_label(status: McpAuthStatus) -> String {
     match status {
-        McpAuthStatus::Unknown => "Unknown",
-        McpAuthStatus::Unsupported => "Unsupported",
-        McpAuthStatus::NotLoggedIn => "Not logged in",
-        McpAuthStatus::BearerToken => "Bearer token",
-        McpAuthStatus::OAuth => "OAuth",
+        McpAuthStatus::Unknown => mcp_text("mcp-auth-unknown", "Unknown"),
+        McpAuthStatus::Unsupported => mcp_text("mcp-auth-unsupported", "Unsupported"),
+        McpAuthStatus::NotLoggedIn => mcp_text("mcp-auth-not-logged-in", "Not logged in"),
+        McpAuthStatus::BearerToken => mcp_text("mcp-auth-bearer-token", "Bearer token"),
+        McpAuthStatus::OAuth => "OAuth".to_string(),
     }
 }
 #[derive(Debug)]
@@ -443,19 +443,38 @@ pub(crate) fn new_active_mcp_tool_call(
 }
 /// Render a summary of configured MCP servers from the current `Config`.
 pub(crate) fn empty_mcp_output() -> WebHyperlinkHistoryCell {
-    let mut docs_line = HyperlinkLine::new(Line::from("    See the "));
+    let mut docs_line = HyperlinkLine::new(Line::from(vec![
+        "    ".into(),
+        mcp_text("mcp-see-docs-prefix", "See the").into(),
+        " ".into(),
+    ]));
     docs_line.push_span(
-        "MCP docs".underlined(),
+        mcp_text("mcp-docs-label", "MCP docs").underlined(),
         Some("https://developers.openai.com/codex/mcp"),
     );
-    docs_line.push_span(" to configure them.".into(), /*destination*/ None);
+    docs_line.push_span(
+        format!(" {}", mcp_text("mcp-see-docs-suffix", "to configure them.")).into(),
+        /*destination*/ None,
+    );
 
     let lines = vec![
         HyperlinkLine::new("/mcp".magenta().into()),
         HyperlinkLine::from(""),
-        HyperlinkLine::new(vec!["🔌  ".into(), "MCP Tools".bold()].into()),
+        HyperlinkLine::new(
+            vec![
+                "🔌  ".into(),
+                mcp_text("mcp-tools-title", "MCP Tools").bold(),
+            ]
+            .into(),
+        ),
         HyperlinkLine::from(""),
-        HyperlinkLine::new("  • No MCP servers configured.".italic().into()),
+        HyperlinkLine::new(
+            vec![
+                "  • ".into(),
+                mcp_text("mcp-no-servers-configured", "No MCP servers configured.").italic(),
+            ]
+            .into(),
+        ),
         docs_line.style(Style::default().add_modifier(Modifier::DIM)),
     ];
 
@@ -477,7 +496,11 @@ pub(crate) fn new_mcp_tools_output_from_statuses(
     let mut lines: Vec<Line<'static>> = vec![
         "/mcp".magenta().into(),
         "".into(),
-        vec!["🔌  ".into(), "MCP Tools".bold()].into(),
+        vec![
+            "🔌  ".into(),
+            mcp_text("mcp-tools-title", "MCP Tools").bold(),
+        ]
+        .into(),
         "".into(),
     ];
 
@@ -486,7 +509,13 @@ pub(crate) fn new_mcp_tools_output_from_statuses(
 
     let has_any_tools = statuses.iter().any(|status| !status.tools.is_empty());
     if !has_any_tools && matches!(detail, McpServerStatusDetail::Full) {
-        lines.push("  • No MCP tools available.".italic().into());
+        lines.push(
+            vec![
+                "  • ".into(),
+                mcp_text("mcp-no-tools-available", "No MCP tools available.").italic(),
+            ]
+            .into(),
+        );
         lines.push("".into());
     }
 
@@ -546,7 +575,8 @@ pub(crate) fn new_mcp_tools_output_from_statuses(
         };
         lines.push(
             vec![
-                "    • Auth: ".into(),
+                "    • ".into(),
+                mcp_label("mcp-label-auth", "Auth").into(),
                 mcp_auth_status_label(auth_status).into(),
             ]
             .into(),
@@ -555,17 +585,41 @@ pub(crate) fn new_mcp_tools_output_from_statuses(
         let mut names = status.tools.keys().cloned().collect::<Vec<_>>();
         names.sort();
         if names.is_empty() {
-            lines.push("    • Tools: (none)".into());
+            lines.push(
+                vec![
+                    "    • ".into(),
+                    mcp_label("mcp-label-tools", "Tools").into(),
+                    mcp_text("mcp-none", "(none)").into(),
+                ]
+                .into(),
+            );
         } else {
-            lines.push(vec!["    • Tools: ".into(), names.join(", ").into()].into());
+            lines.push(
+                vec![
+                    "    • ".into(),
+                    mcp_label("mcp-label-tools", "Tools").into(),
+                    names.join(", ").into(),
+                ]
+                .into(),
+            );
         }
 
         if matches!(detail, McpServerStatusDetail::Full) {
             let server_resources = status.resources.clone();
             if server_resources.is_empty() {
-                lines.push("    • Resources: (none)".into());
+                lines.push(
+                    vec![
+                        "    • ".into(),
+                        mcp_label("mcp-label-resources", "Resources").into(),
+                        mcp_text("mcp-none", "(none)").into(),
+                    ]
+                    .into(),
+                );
             } else {
-                let mut spans: Vec<Span<'static>> = vec!["    • Resources: ".into()];
+                let mut spans: Vec<Span<'static>> = vec![
+                    "    • ".into(),
+                    mcp_label("mcp-label-resources", "Resources").into(),
+                ];
 
                 for (idx, resource) in server_resources.iter().enumerate() {
                     if idx > 0 {
@@ -583,9 +637,19 @@ pub(crate) fn new_mcp_tools_output_from_statuses(
 
             let server_templates = status.resource_templates.clone();
             if server_templates.is_empty() {
-                lines.push("    • Resource templates: (none)".into());
+                lines.push(
+                    vec![
+                        "    • ".into(),
+                        mcp_label("mcp-label-resource-templates", "Resource templates").into(),
+                        mcp_text("mcp-none", "(none)").into(),
+                    ]
+                    .into(),
+                );
             } else {
-                let mut spans: Vec<Span<'static>> = vec!["    • Resource templates: ".into()];
+                let mut spans: Vec<Span<'static>> = vec![
+                    "    • ".into(),
+                    mcp_label("mcp-label-resource-templates", "Resource templates").into(),
+                ];
 
                 for (idx, template) in server_templates.iter().enumerate() {
                     if idx > 0 {
@@ -645,7 +709,7 @@ impl HistoryCell for McpInventoryLoadingCell {
                 )
                 .unwrap_or_else(|| "•".dim()),
                 " ".into(),
-                "Loading MCP inventory".bold(),
+                mcp_text("mcp-loading-inventory", "Loading MCP inventory").bold(),
                 "…".dim(),
             ]
             .into(),
@@ -653,7 +717,10 @@ impl HistoryCell for McpInventoryLoadingCell {
     }
 
     fn raw_lines(&self) -> Vec<Line<'static>> {
-        vec![Line::from("Loading MCP inventory...")]
+        vec![Line::from(mcp_text(
+            "mcp-loading-inventory-dots",
+            "Loading MCP inventory...",
+        ))]
     }
 
     fn transcript_animation_tick(&self) -> Option<u64> {
@@ -690,4 +757,12 @@ fn format_mcp_invocation(invocation: &McpInvocation) -> Line<'_> {
         invocation_spans.push(format!(" (environment {environment_id})").dim());
     }
     invocation_spans.into()
+}
+
+fn mcp_text(key: &str, english: &'static str) -> String {
+    crate::i18n::global().text(key, None, || english.to_string())
+}
+
+fn mcp_label(key: &str, english: &'static str) -> String {
+    format!("{}: ", mcp_text(key, english))
 }

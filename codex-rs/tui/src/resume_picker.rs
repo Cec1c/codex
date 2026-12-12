@@ -113,6 +113,26 @@ const FOOTER_HINT_LEFT_PADDING: usize = 1;
 const FOOTER_HINT_GAP: usize = 3;
 const PICKER_LIST_HORIZONTAL_INSET: u16 = 4;
 
+fn resume_text(key: &str, english: &'static str) -> String {
+    crate::i18n::global().text(key, None, || english.to_string())
+}
+
+fn resume_text_with_args<F>(key: &str, values: &[(&str, String)], english: F) -> String
+where
+    F: FnOnce() -> String,
+{
+    let mut args = fluent_bundle::FluentArgs::new();
+    for (name, value) in values {
+        args.set(*name, value.clone());
+    }
+    crate::i18n::global().text(key, Some(&args), english)
+}
+
+fn pad_to_display_width(value: &str, width: usize) -> String {
+    let padding = width.saturating_sub(value.width());
+    format!("{value}{}", " ".repeat(padding))
+}
+
 #[derive(Debug, Clone)]
 pub struct SessionTarget {
     /// Logical owner of the native thread ID, retained across connection replacement.
@@ -138,7 +158,14 @@ impl SessionTarget {
         self.path
             .as_ref()
             .map(|path| path.display().to_string())
-            .unwrap_or_else(|| format!("thread {}", self.thread_id))
+            .unwrap_or_else(|| {
+                let thread_id = self.thread_id.to_string();
+                resume_text_with_args(
+                    "resume-thread-label",
+                    &[("thread_id", thread_id.clone())],
+                    || format!("thread {thread_id}"),
+                )
+            })
     }
 }
 
@@ -166,17 +193,21 @@ pub enum SessionPickerLaunchContext {
 }
 
 impl SessionPickerAction {
-    fn title(self) -> &'static str {
+    fn title(self) -> String {
         match self {
-            SessionPickerAction::Resume => "Resume a previous session",
-            SessionPickerAction::Fork => "Fork a previous session",
+            SessionPickerAction::Resume => {
+                resume_text("resume-picker-title-resume", "Resume a previous session")
+            }
+            SessionPickerAction::Fork => {
+                resume_text("resume-picker-title-fork", "Fork a previous session")
+            }
         }
     }
 
-    fn action_label(self) -> &'static str {
+    fn action_label(self) -> String {
         match self {
-            SessionPickerAction::Resume => "resume",
-            SessionPickerAction::Fork => "fork",
+            SessionPickerAction::Resume => resume_text("resume-action-resume", "resume"),
+            SessionPickerAction::Fork => resume_text("resume-action-fork", "fork"),
         }
     }
 
@@ -1119,11 +1150,11 @@ fn spawn_app_server_source(backend: AppServerPickerBackend) -> sources::Source {
 }
 
 /// Returns the human-readable column header for the given sort key.
-fn sort_key_label(sort_key: ThreadSortKey) -> &'static str {
+fn sort_key_label(sort_key: ThreadSortKey) -> String {
     match sort_key {
-        ThreadSortKey::CreatedAt => "Created",
+        ThreadSortKey::CreatedAt => resume_text("resume-sort-created", "Created"),
         ThreadSortKey::UpdatedAt | ThreadSortKey::RecencyAt | ThreadSortKey::SectionPosition => {
-            "Updated"
+            resume_text("resume-sort-updated", "Updated")
         }
     }
 }
@@ -1608,7 +1639,10 @@ impl PickerState {
             return;
         };
         let Some(thread_id) = row.thread_id else {
-            self.inline_error = Some("No transcript available for this session".to_string());
+            self.inline_error = Some(resume_text(
+                "resume-transcript-unavailable",
+                "No transcript available for this session",
+            ));
             self.request_frame();
             return;
         };
@@ -1752,12 +1786,15 @@ impl PickerState {
                         })));
                     }
                     self.inline_error = Some(match path {
-                        Some(path) => {
-                            format!("Failed to read session metadata from {}", path.display())
-                        }
-                        None => {
-                            String::from("Failed to read session metadata from selected session")
-                        }
+                        Some(path) => resume_text_with_args(
+                            "resume-metadata-read-failed-path",
+                            &[("path", path.display().to_string())],
+                            || format!("Failed to read session metadata from {}", path.display()),
+                        ),
+                        None => resume_text(
+                            "resume-metadata-read-failed-selected",
+                            "Failed to read session metadata from selected session",
+                        ),
                     });
                     self.request_frame();
                 }
@@ -2063,7 +2100,10 @@ impl PickerState {
                         self.chord_matcher.cancel();
                         self.pending_transcript_open = None;
                         self.transcript_loading_frame_shown = false;
-                        self.inline_error = Some("Could not load transcript preview".to_string());
+                        self.inline_error = Some(resume_text(
+                            "resume-transcript-preview-failed",
+                            "Could not load transcript preview",
+                        ));
                     }
                 }
                 self.request_frame();
@@ -2469,7 +2509,12 @@ impl PickerState {
         self.ensure_selected_visible();
         if let Err(err) = self.persist_density().await {
             warn!(error = %err, "failed to persist session picker view mode");
-            self.inline_error = Some(format!("Failed to save view mode: {err}"));
+            let error = err.to_string();
+            self.inline_error = Some(resume_text_with_args(
+                "resume-view-mode-save-failed",
+                &[("error", error.clone())],
+                || format!("Failed to save view mode: {error}"),
+            ));
         }
         self.request_frame();
     }
@@ -2615,7 +2660,7 @@ fn row_from_app_server_thread(thread: Thread) -> Option<Row> {
         history_mode: None,
         path: thread.path,
         preview: if preview.is_empty() {
-            String::from("(no message yet)")
+            resume_text("resume-no-message-yet", "(no message yet)")
         } else {
             preview.to_string()
         },
@@ -2723,9 +2768,19 @@ fn search_line(state: &PickerState, width: u16) -> Line<'_> {
         return Line::from(truncate_text(error, usize::from(width)).red());
     }
     if state.query.is_empty() {
-        "Type to search".set_style(secondary_text_style()).into()
+        resume_text("resume-search-placeholder", "Type to search")
+            .set_style(secondary_text_style())
+            .into()
     } else {
-        truncate_text(&format!("Search: {}", state.query), usize::from(width)).into()
+        truncate_text(
+            &resume_text_with_args(
+                "resume-search-query",
+                &[("query", state.query.clone())],
+                || format!("Search: {}", state.query),
+            ),
+            usize::from(width),
+        )
+        .into()
     }
 }
 
@@ -2746,8 +2801,8 @@ fn toolbar_for_width(state: &PickerState, width: u16) -> Line<'static> {
             "Status:".set_style(secondary_text_style()),
             toolbar_value(
                 match state.status {
-                    SessionStatus::Active => "Active",
-                    SessionStatus::Archived => "Archived",
+                    SessionStatus::Active => resume_text("resume-status-active", "Active"),
+                    SessionStatus::Archived => resume_text("resume-status-archived", "Archived"),
                 },
                 /*active*/ true,
                 /*focused*/ true,
@@ -2770,8 +2825,8 @@ fn toolbar_line(state: &PickerState, compact: bool) -> Line<'static> {
         let status_focused = state.toolbar_focus == ToolbarControl::Status;
         if compact {
             let active_status = match state.status {
-                SessionStatus::Active => "Active",
-                SessionStatus::Archived => "Archived",
+                SessionStatus::Active => resume_text("resume-status-active", "Active"),
+                SessionStatus::Archived => resume_text("resume-status-archived", "Archived"),
             };
             spans.push(toolbar_value(
                 active_status,
@@ -2781,12 +2836,12 @@ fn toolbar_line(state: &PickerState, compact: bool) -> Line<'static> {
         } else {
             spans.push("Status: ".set_style(secondary_text_style()));
             spans.push(toolbar_value(
-                "Active",
+                "Active".to_string(),
                 state.status == SessionStatus::Active,
                 status_focused,
             ));
             spans.push(toolbar_value(
-                "Archived",
+                "Archived".to_string(),
                 state.status == SessionStatus::Archived,
                 status_focused,
             ));
@@ -2801,7 +2856,7 @@ fn sort_control_spans(state: &PickerState, compact: bool) -> Vec<Span<'static>> 
     let sort_focused = state.toolbar_focus == ToolbarControl::Sort;
     if compact {
         return vec![
-            "Sort:".set_style(secondary_text_style()),
+            resume_text("resume-sort-label", "Sort:").set_style(secondary_text_style()),
             toolbar_value(
                 sort_key_label(state.sort_key),
                 /*active*/ true,
@@ -2810,7 +2865,8 @@ fn sort_control_spans(state: &PickerState, compact: bool) -> Vec<Span<'static>> 
         ];
     }
     vec![
-        "Sort: ".set_style(secondary_text_style()),
+        resume_text("resume-sort-label", "Sort:").set_style(secondary_text_style()),
+        " ".into(),
         toolbar_value(
             sort_key_label(ThreadSortKey::UpdatedAt),
             state.sort_key == ThreadSortKey::UpdatedAt,
@@ -2828,7 +2884,7 @@ fn filter_control_spans(state: &PickerState, compact: bool) -> Vec<Span<'static>
     let filter_focused = state.toolbar_focus == ToolbarControl::Filter;
     if compact || state.filter_cwd.is_none() {
         return vec![
-            "Filter:".set_style(secondary_text_style()),
+            resume_text("resume-filter-label", "Filter:").set_style(secondary_text_style()),
             toolbar_value(
                 filter_mode_label(state.filter_mode),
                 /*active*/ true,
@@ -2837,7 +2893,8 @@ fn filter_control_spans(state: &PickerState, compact: bool) -> Vec<Span<'static>
         ];
     }
     let mut values = vec![
-        "Filter: ".set_style(secondary_text_style()),
+        resume_text("resume-filter-label", "Filter:").set_style(secondary_text_style()),
+        " ".into(),
         toolbar_value(
             filter_mode_label(SessionFilterMode::Cwd),
             state.filter_mode == SessionFilterMode::Cwd,
@@ -2859,7 +2916,7 @@ fn filter_control_spans(state: &PickerState, compact: bool) -> Vec<Span<'static>
     values
 }
 
-fn toolbar_value(label: &'static str, active: bool, focused: bool) -> Span<'static> {
+fn toolbar_value(label: String, active: bool, focused: bool) -> Span<'static> {
     let value = format!(" {label} ");
     if active {
         value.set_style(if focused {
@@ -2873,11 +2930,11 @@ fn toolbar_value(label: &'static str, active: bool, focused: bool) -> Span<'stat
     }
 }
 
-fn filter_mode_label(filter_mode: SessionFilterMode) -> &'static str {
+fn filter_mode_label(filter_mode: SessionFilterMode) -> String {
     match filter_mode {
-        SessionFilterMode::Cwd => "Cwd",
-        SessionFilterMode::Repo => "Repo",
-        SessionFilterMode::All => "All",
+        SessionFilterMode::Cwd => resume_text("resume-filter-cwd", "Cwd"),
+        SessionFilterMode::Repo => resume_text("resume-filter-repo", "Repo"),
+        SessionFilterMode::All => resume_text("resume-filter-all", "All"),
     }
 }
 
@@ -3009,15 +3066,15 @@ fn footer_hint_lines(state: &PickerState, width: u16) -> Vec<Line<'static>> {
     if state.is_transcript_loading() {
         let hints = [
             PickerFooterHint {
-                key: "loading".to_string(),
-                wide_label: String::from("transcript"),
-                compact_label: String::from("transcript"),
+                key: resume_text("resume-footer-loading", "loading"),
+                wide_label: resume_text("resume-footer-transcript", "transcript"),
+                compact_label: resume_text("resume-footer-transcript", "transcript"),
                 priority: 0,
             },
             PickerFooterHint {
                 key: crate::key_hint::ctrl(KeyCode::Char('c')).display_label(),
-                wide_label: String::from("quit"),
-                compact_label: String::from("quit"),
+                wide_label: resume_text("resume-footer-quit", "quit"),
+                compact_label: resume_text("resume-footer-quit", "quit"),
                 priority: 1,
             },
         ];
@@ -3029,36 +3086,49 @@ fn footer_hint_lines(state: &PickerState, width: u16) -> Vec<Line<'static>> {
     }
 
     let action_label = if state.status == SessionStatus::Archived {
-        "restore"
+        "restore".to_string()
     } else {
         state.action.action_label()
     };
     let (esc_label, esc_compact_label) = if state.query.is_empty() {
         match state.launch_context {
-            SessionPickerLaunchContext::Startup => ("start new", "new"),
-            SessionPickerLaunchContext::ExistingSession { .. } => ("exit", "exit"),
+            SessionPickerLaunchContext::Startup => (
+                resume_text("resume-footer-start-new", "start new"),
+                resume_text("resume-footer-new", "new"),
+            ),
+            SessionPickerLaunchContext::ExistingSession { .. } => (
+                resume_text("resume-footer-exit", "exit"),
+                resume_text("resume-footer-exit", "exit"),
+            ),
         }
     } else {
-        ("clear search", "clear")
+        (
+            resume_text("resume-footer-clear-search", "clear search"),
+            resume_text("resume-footer-clear", "clear"),
+        )
     };
     let ctrl_c_label = match state.launch_context {
-        SessionPickerLaunchContext::Startup => "quit",
-        SessionPickerLaunchContext::ExistingSession { .. } => "exit",
+        SessionPickerLaunchContext::Startup => resume_text("resume-footer-quit", "quit"),
+        SessionPickerLaunchContext::ExistingSession { .. } => {
+            resume_text("resume-footer-exit", "exit")
+        }
     };
     let density_label = match state.density {
-        SessionListDensity::Comfortable => "dense view",
-        SessionListDensity::Dense => "comfortable view",
+        SessionListDensity::Comfortable => resume_text("resume-footer-dense-view", "dense view"),
+        SessionListDensity::Dense => {
+            resume_text("resume-footer-comfortable-view", "comfortable view")
+        }
     };
     let density_compact_label = match state.density {
-        SessionListDensity::Comfortable => "dense",
-        SessionListDensity::Dense => "comfy",
+        SessionListDensity::Comfortable => resume_text("resume-footer-dense", "dense"),
+        SessionListDensity::Dense => resume_text("resume-footer-comfy", "comfy"),
     };
     let mut first_row_hints = Vec::new();
     if let Some(accept) = state.keymap.list.primary_hint(ListAction::Accept) {
         first_row_hints.push(PickerFooterHint {
             key: accept.display_label(),
-            wide_label: action_label.to_string(),
-            compact_label: action_label.to_string(),
+            wide_label: action_label.clone(),
+            compact_label: action_label,
             priority: 0,
         });
     }
@@ -3073,8 +3143,8 @@ fn footer_hint_lines(state: &PickerState, width: u16) -> Vec<Line<'static>> {
     if let Some(cancel) = state.keymap.list.primary_hint(ListAction::Cancel) {
         first_row_hints.push(PickerFooterHint {
             key: cancel.display_label(),
-            wide_label: esc_label.to_string(),
-            compact_label: esc_compact_label.to_string(),
+            wide_label: esc_label,
+            compact_label: esc_compact_label,
             priority: 1,
         });
     }
@@ -3087,8 +3157,8 @@ fn footer_hint_lines(state: &PickerState, width: u16) -> Vec<Line<'static>> {
         },
         PickerFooterHint {
             key: "tab".to_string(),
-            wide_label: String::from("focus sort/filter"),
-            compact_label: String::from("focus"),
+            wide_label: resume_text("resume-footer-focus-sort-filter", "focus sort/filter"),
+            compact_label: resume_text("resume-footer-focus", "focus"),
             priority: 7,
         },
     ]);
@@ -3101,28 +3171,28 @@ fn footer_hint_lines(state: &PickerState, width: u16) -> Vec<Line<'static>> {
     if !option_keys.is_empty() {
         first_row_hints.push(PickerFooterHint {
             key: option_keys,
-            wide_label: String::from("change option"),
-            compact_label: String::from("option"),
+            wide_label: resume_text("resume-footer-change-option", "change option"),
+            compact_label: resume_text("resume-footer-option", "option"),
             priority: 8,
         });
     }
     let mut second_row_hints = vec![
         PickerFooterHint {
             key: crate::key_hint::ctrl(KeyCode::Char('o')).display_label(),
-            wide_label: density_label.to_string(),
-            compact_label: density_compact_label.to_string(),
+            wide_label: density_label,
+            compact_label: density_compact_label,
             priority: 3,
         },
         PickerFooterHint {
             key: crate::key_hint::ctrl(KeyCode::Char('t')).display_label(),
-            wide_label: String::from("transcript"),
-            compact_label: String::from("preview"),
+            wide_label: resume_text("resume-footer-transcript", "transcript"),
+            compact_label: resume_text("resume-footer-preview", "preview"),
             priority: 4,
         },
         PickerFooterHint {
             key: crate::key_hint::ctrl(KeyCode::Char('e')).display_label(),
-            wide_label: String::from("expand"),
-            compact_label: String::from("exp"),
+            wide_label: resume_text("resume-footer-expand", "expand"),
+            compact_label: resume_text("resume-footer-expand-short", "exp"),
             priority: 6,
         },
     ];
@@ -3135,8 +3205,8 @@ fn footer_hint_lines(state: &PickerState, width: u16) -> Vec<Line<'static>> {
     if !browse_keys.is_empty() {
         second_row_hints.push(PickerFooterHint {
             key: browse_keys,
-            wide_label: String::from("browse"),
-            compact_label: String::from("browse"),
+            wide_label: resume_text("resume-footer-browse", "browse"),
+            compact_label: resume_text("resume-footer-browse", "browse"),
             priority: 5,
         });
     }
@@ -3179,8 +3249,8 @@ fn render_transcript_loading_overlay(frame: &mut crate::custom_terminal::Frame, 
         return;
     }
 
-    let message = "Loading transcript…";
-    let message_width = UnicodeWidthStr::width(message) as u16;
+    let message = resume_text("resume-loading-transcript", "Loading transcript…");
+    let message_width = UnicodeWidthStr::width(message.as_str()) as u16;
     let overlay_width = if area.width >= message_width.saturating_add(10) {
         message_width + 10
     } else {
@@ -3200,7 +3270,7 @@ fn render_transcript_loading_overlay(frame: &mut crate::custom_terminal::Frame, 
         }
     }
 
-    let message = truncate_text(message, overlay.width as usize);
+    let message = truncate_text(&message, overlay.width as usize);
     let message_width = UnicodeWidthStr::width(message.as_str()) as u16;
     let line = Rect::new(
         overlay.x + overlay.width.saturating_sub(message_width) / 2,
@@ -3334,7 +3404,7 @@ fn render_list(frame: &mut crate::custom_terminal::Frame, area: Rect, state: &Pi
     );
     if show_more_above {
         frame.render_widget_ref(
-            &more_line("↑ more"),
+            &more_line(resume_text("resume-more-above", "↑ more")),
             Rect::new(area.x, area.y, area.width, 1),
         );
     }
@@ -3373,7 +3443,7 @@ fn render_list(frame: &mut crate::custom_terminal::Frame, area: Rect, state: &Pi
     if state.pagination.is_loading() && y < content_area.y.saturating_add(content_area.height) {
         let loading_line: Line = vec![
             "  ".into(),
-            "Loading older sessions…"
+            resume_text("resume-loading-older", "Loading older sessions…")
                 .set_style(secondary_text_style())
                 .italic(),
         ]
@@ -3383,9 +3453,9 @@ fn render_list(frame: &mut crate::custom_terminal::Frame, area: Rect, state: &Pi
     }
     if show_more_below {
         let label = if state.pagination.is_loading() {
-            "↓ loading more"
+            resume_text("resume-loading-more", "↓ loading more")
         } else {
-            "↓ more"
+            resume_text("resume-more-below", "↓ more")
         };
         frame.render_widget_ref(
             &more_line(label),
@@ -3399,7 +3469,7 @@ fn render_list(frame: &mut crate::custom_terminal::Frame, area: Rect, state: &Pi
     }
 }
 
-fn more_line(label: &'static str) -> Line<'static> {
+fn more_line(label: String) -> Line<'static> {
     vec![
         label
             .fg(crate::style::accent_color_on(/*background*/ None))
@@ -3727,12 +3797,12 @@ enum FooterPart {
 }
 
 impl FooterPart {
-    fn text(&self) -> &str {
+    fn text(&self) -> String {
         match self {
-            FooterPart::Date(text) => text,
-            FooterPart::Branch(Some(text)) | FooterPart::Cwd(Some(text)) => text,
-            FooterPart::Branch(None) => "no branch",
-            FooterPart::Cwd(None) => "no cwd",
+            FooterPart::Date(text) => text.clone(),
+            FooterPart::Branch(Some(text)) | FooterPart::Cwd(Some(text)) => text.clone(),
+            FooterPart::Branch(None) => resume_text("resume-no-branch", "no branch"),
+            FooterPart::Cwd(None) => resume_text("resume-no-cwd", "no cwd"),
         }
     }
 
@@ -3795,8 +3865,9 @@ fn footer_parts_width(parts: &[FooterPart], cwd_width: usize) -> usize {
 
 fn footer_part_width(part: &FooterPart, padded: bool, cwd_width: usize) -> usize {
     let prefix_width = part.prefix().map_or(0, UnicodeWidthStr::width);
-    let prefix_gap_width = usize::from(part.prefix().is_some() && !part.text().is_empty());
-    let text_width = UnicodeWidthStr::width(part.text());
+    let text = part.text();
+    let prefix_gap_width = usize::from(part.prefix().is_some() && !text.is_empty());
+    let text_width = UnicodeWidthStr::width(text.as_str());
     let actual_width = prefix_width + prefix_gap_width + text_width;
     match part {
         FooterPart::Date(_) if padded => SESSION_META_DATE_WIDTH.max(actual_width),
@@ -3842,7 +3913,7 @@ fn push_footer_part(
     target_width: Option<usize>,
     available_width: usize,
 ) -> usize {
-    let text = part.text().to_string();
+    let text = part.text();
     let Some(prefix) = part.prefix() else {
         let text = truncate_text(&text, available_width);
         let width = UnicodeWidthStr::width(text.as_str());
@@ -3896,9 +3967,12 @@ fn render_transcript_preview_lines(
             vec![
                 vec![
                     "  │ ".set_style(secondary_text_style()),
-                    "Loading recent transcript..."
-                        .set_style(secondary_text_style())
-                        .italic(),
+                    resume_text(
+                        "resume-loading-recent-transcript",
+                        "Loading recent transcript...",
+                    )
+                    .set_style(secondary_text_style())
+                    .italic(),
                 ]
                 .into(),
             ]
@@ -3906,11 +3980,14 @@ fn render_transcript_preview_lines(
         Some(TranscriptPreviewState::Failed) => vec![
             vec![
                 "  │ ".set_style(secondary_text_style()),
-                "Could not load transcript preview"
-                    .set_style(crate::style::status_style(
-                        crate::style::StatusTone::Failure,
-                    ))
-                    .italic(),
+                resume_text(
+                    "resume-transcript-preview-failed",
+                    "Could not load transcript preview",
+                )
+                .set_style(crate::style::status_style(
+                    crate::style::StatusTone::Failure,
+                ))
+                .italic(),
             ]
             .into(),
         ],
@@ -3946,33 +4023,46 @@ fn render_expanded_session_details(
         .unwrap_or_else(|| "-".to_string());
     let branch = format!(
         "{SESSION_META_BRANCH_ICON} {}",
-        row.git_branch.as_deref().unwrap_or("no branch")
+        row.git_branch
+            .as_deref()
+            .unwrap_or(&resume_text("resume-no-branch", "no branch"))
     );
 
     vec![
-        expanded_detail_line_with("Session:", width, |value_width| {
-            session_label_style.render_text(&session, value_width)
-        }),
+        expanded_detail_line_with(
+            crate::i18n::tr!("resume-detail-session", "Session:"),
+            width,
+            |value_width| session_label_style.render_text(&session, value_width),
+        ),
         expanded_time_detail_line(
-            "Created:",
+            &resume_text("resume-detail-created", "Created:"),
             reference,
             row.created_at,
             width,
             state.clock_format,
         ),
         expanded_time_detail_line(
-            "Updated:",
+            &resume_text("resume-detail-updated", "Updated:"),
             reference,
             row.updated_at.or(row.created_at),
             width,
             state.clock_format,
         ),
-        expanded_detail_line("Directory:", &directory, width),
-        expanded_detail_line("Branch:", &branch, width),
+        expanded_detail_line(
+            &resume_text("resume-detail-directory", "Directory:"),
+            &directory,
+            width,
+        ),
+        expanded_detail_line(
+            &resume_text("resume-detail-branch", "Branch:"),
+            &branch,
+            width,
+        ),
         vec!["  │".set_style(secondary_text_style())].into(),
         vec![
             "  │ ".set_style(secondary_text_style()),
-            "Conversation:".set_style(secondary_text_style()),
+            resume_text("resume-detail-conversation", "Conversation:")
+                .set_style(secondary_text_style()),
         ]
         .into(),
     ]
@@ -3987,9 +4077,12 @@ fn render_conversation_preview_lines(
         return vec![
             vec![
                 "  └ ".set_style(secondary_text_style()),
-                "No transcript preview available"
-                    .set_style(secondary_text_style())
-                    .italic(),
+                resume_text(
+                    "resume-no-transcript-preview",
+                    "No transcript preview available",
+                )
+                .set_style(secondary_text_style())
+                .italic(),
             ]
             .into(),
         ];
@@ -4089,14 +4182,14 @@ fn conversation_user_style() -> Style {
         .italic()
 }
 
-fn expanded_detail_line(label: &'static str, value: &str, width: u16) -> Line<'static> {
+fn expanded_detail_line(label: &str, value: &str, width: u16) -> Line<'static> {
     expanded_detail_line_with(label, width, |value_width| {
         truncate_text(value, value_width)
     })
 }
 
 fn expanded_detail_line_with(
-    label: &'static str,
+    label: &str,
     width: u16,
     render_value: impl FnOnce(usize) -> String,
 ) -> Line<'static> {
@@ -4106,7 +4199,7 @@ fn expanded_detail_line_with(
         .max(1);
     vec![
         "  │ ".set_style(secondary_text_style()),
-        format!("{label:<LABEL_WIDTH$}").set_style(secondary_text_style()),
+        pad_to_display_width(label, LABEL_WIDTH).set_style(secondary_text_style()),
         "  ".set_style(secondary_text_style()),
         render_value(value_width).into(),
     ]
@@ -4114,7 +4207,7 @@ fn expanded_detail_line_with(
 }
 
 fn expanded_time_detail_line(
-    label: &'static str,
+    label: &str,
     reference: DateTime<Utc>,
     ts: Option<DateTime<Utc>>,
     width: u16,
@@ -4137,40 +4230,73 @@ pub(crate) fn format_relative_time(reference: DateTime<Utc>, ts: Option<DateTime
     };
     let seconds = (reference - ts).num_seconds().max(0);
     if seconds == 0 {
-        return "now".to_string();
+        return resume_text("resume-time-now", "now");
     }
     if seconds < 60 {
-        return format!("{seconds}s ago");
+        return resume_text_with_args(
+            "resume-time-seconds-compact",
+            &[("value", seconds.to_string())],
+            || format!("{seconds}s ago"),
+        );
     }
     let minutes = seconds / 60;
     if minutes < 60 {
-        return format!("{minutes}m ago");
+        return resume_text_with_args(
+            "resume-time-minutes-compact",
+            &[("value", minutes.to_string())],
+            || format!("{minutes}m ago"),
+        );
     }
     let hours = minutes / 60;
     if hours < 24 {
-        return format!("{hours}h ago");
+        return resume_text_with_args(
+            "resume-time-hours-compact",
+            &[("value", hours.to_string())],
+            || format!("{hours}h ago"),
+        );
     }
     let days = hours / 24;
-    format!("{days}d ago")
+    resume_text_with_args(
+        "resume-time-days-compact",
+        &[("value", days.to_string())],
+        || format!("{days}d ago"),
+    )
 }
 
 fn format_relative_time_long(reference: DateTime<Utc>, ts: DateTime<Utc>) -> String {
     let seconds = (reference - ts).num_seconds().max(0);
     if seconds == 0 {
-        return "now".to_string();
+        return resume_text("resume-time-now", "now");
     }
     if seconds < 60 {
-        return plural_time(seconds, "second");
+        return resume_text_with_args(
+            "resume-time-seconds-long",
+            &[("value", seconds.to_string())],
+            || plural_time(seconds, "second"),
+        );
     }
     let minutes = seconds / 60;
     if minutes < 60 {
-        return plural_time(minutes, "minute");
+        return resume_text_with_args(
+            "resume-time-minutes-long",
+            &[("value", minutes.to_string())],
+            || plural_time(minutes, "minute"),
+        );
     }
     let hours = minutes / 60;
     if hours < 24 {
-        return plural_time(hours, "hour");
+        return resume_text_with_args(
+            "resume-time-hours-long",
+            &[("value", hours.to_string())],
+            || plural_time(hours, "hour"),
+        );
     }
-    plural_time(hours / 24, "day")
+    let days = hours / 24;
+    resume_text_with_args(
+        "resume-time-days-long",
+        &[("value", days.to_string())],
+        || plural_time(days, "day"),
+    )
 }
 
 fn plural_time(value: i64, unit: &str) -> String {
@@ -4191,7 +4317,7 @@ fn format_timestamp(ts: DateTime<Utc>, clock_format: ClockFormat) -> String {
 
 pub(crate) fn loading_sessions_line() -> Line<'static> {
     Line::from(
-        "Loading sessions…"
+        crate::i18n::tr!("resume-loading-sessions", "Loading sessions…")
             .set_style(secondary_text_style())
             .italic(),
     )
@@ -4202,17 +4328,24 @@ fn render_empty_state_line(state: &PickerState) -> Line<'static> {
         if state.search_state.is_active()
             || (state.pagination.is_loading() && state.pagination.next_cursor.is_some())
         {
-            return vec!["Searching…".set_style(secondary_text_style()).italic()].into();
+            return vec![
+                resume_text("resume-searching", "Searching…")
+                    .set_style(secondary_text_style())
+                    .italic(),
+            ]
+            .into();
         }
         if state.pagination.reached_scan_cap {
-            let msg = format!(
-                "Search scanned first {} sessions; more may exist",
-                state.pagination.num_scanned_files
+            let count = state.pagination.num_scanned_files.to_string();
+            let msg = resume_text_with_args(
+                "resume-search-scan-cap",
+                &[("count", count.clone())],
+                || format!("Search scanned first {count} sessions; more may exist"),
             );
             return vec![Span::from(msg).set_style(secondary_text_style()).italic()].into();
         }
         return vec![
-            "No results for your search"
+            resume_text("resume-search-no-results", "No results for your search")
                 .set_style(secondary_text_style())
                 .italic(),
         ]
@@ -4224,14 +4357,19 @@ fn render_empty_state_line(state: &PickerState) -> Line<'static> {
             return loading_sessions_line();
         }
         return vec![
-            "Loading older sessions…"
+            resume_text("resume-loading-older", "Loading older sessions…")
                 .set_style(secondary_text_style())
                 .italic(),
         ]
         .into();
     }
 
-    vec!["No sessions yet".set_style(secondary_text_style()).italic()].into()
+    vec![
+        resume_text("resume-no-sessions", "No sessions yet")
+            .italic()
+            .dim(),
+    ]
+    .into()
 }
 
 #[cfg(test)]

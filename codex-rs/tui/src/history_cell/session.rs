@@ -15,27 +15,48 @@ pub(crate) fn with_border_with_inner_width(
     lines: Vec<Line<'static>>,
     inner_width: usize,
 ) -> Vec<Line<'static>> {
+    with_border_with_inner_width_and_style(lines, inner_width, None)
+}
+
+pub(crate) fn with_border_with_inner_width_and_style(
+    lines: Vec<Line<'static>>,
+    inner_width: usize,
+    border_style: Option<Style>,
+) -> Vec<Line<'static>> {
     let max_line_width = lines.iter().map(line_width).max().unwrap_or(0);
     let content_width = inner_width.max(max_line_width);
 
     let mut out = Vec::with_capacity(lines.len() + 2);
     let border_inner_width = content_width + 2;
-    out.push(vec![format!("╭{}╮", "─".repeat(border_inner_width)).dim()].into());
+    let border_style = border_style.unwrap_or_else(|| Style::default().dim());
+    out.push(
+        vec![Span::styled(
+            format!("╭{}╮", "─".repeat(border_inner_width)),
+            border_style,
+        )]
+        .into(),
+    );
 
     for line in lines.into_iter() {
         let used_width = line_width(&line);
         let span_count = line.spans.len();
         let mut spans: Vec<Span<'static>> = Vec::with_capacity(span_count + 4);
-        spans.push(Span::from("│ ").dim());
+        spans.push(Span::styled("│ ", border_style));
         spans.extend(line);
         if used_width < content_width {
             spans.push(Span::from(" ".repeat(content_width - used_width)).dim());
         }
-        spans.push(Span::from(" │").dim());
+        spans.push(Span::styled(" │", border_style));
         out.push(Line::from(spans));
     }
 
-    out.push(vec![format!("╰{}╯", "─".repeat(border_inner_width)).dim()].into());
+    out.push(
+        vec![Span::styled(
+            format!("╰{}╯", "─".repeat(border_inner_width)),
+            border_style,
+        )]
+        .into(),
+    );
 
     out
 }
@@ -85,7 +106,8 @@ impl HistoryCell for TooltipHistoryCell {
     }
 
     fn raw_lines(&self) -> Vec<Line<'static>> {
-        vec![Line::from(format!("Tip: {}", self.tip))]
+        let label = crate::i18n::global().text("tooltip-label", None, || "Tip:".to_string());
+        vec![Line::from(format!("{label} {}", self.tip))]
     }
 }
 
@@ -210,44 +232,83 @@ pub(crate) fn new_session_info(
     .with_yolo_mode(has_yolo_permissions(
         session.approval_policy,
         &session.permission_profile,
-    ));
+    ))
+    .with_fast_mode(session.service_tier.as_deref() == Some("fast"));
     let mut parts: Vec<Box<dyn HistoryCell>> = vec![Box::new(header)];
 
     if is_first_event && local_settings.tui.show_tooltips {
+        let localizer = crate::i18n::global();
         // Help lines below the header (new copy and list)
         let help_lines: Vec<Line<'static>> = vec![
-            "  To get started, describe a task or try one of these commands:"
-                .dim()
-                .into(),
+            format!(
+                "  {}",
+                localizer.text("session-help-intro", None, || {
+                    "To get started, describe a task or try one of these commands:".to_string()
+                })
+            )
+            .dim()
+            .into(),
             Line::from(""),
             Line::from(vec![
                 "  ".into(),
                 "/init".into(),
-                " - create an AGENTS.md file with instructions for Codex".dim(),
+                format!(
+                    " - {}",
+                    localizer.text("session-help-init", None, || {
+                        "create an AGENTS.md file with instructions for Codex".to_string()
+                    })
+                )
+                .dim(),
             ]),
             Line::from(vec![
                 "  ".into(),
                 "/status".into(),
-                " - show current session configuration".dim(),
+                format!(
+                    " - {}",
+                    localizer.text("session-help-status", None, || {
+                        "show current session configuration".to_string()
+                    })
+                )
+                .dim(),
             ]),
             Line::from(vec![
                 "  ".into(),
                 "/permissions".into(),
-                " - choose what Codex is allowed to do".dim(),
+                format!(
+                    " - {}",
+                    localizer.text("session-help-permissions", None, || {
+                        "choose what Codex is allowed to do".to_string()
+                    })
+                )
+                .dim(),
             ]),
             Line::from(vec![
                 "  ".into(),
                 "/model".into(),
-                " - choose what model and reasoning effort to use".dim(),
+                format!(
+                    " - {}",
+                    localizer.text("session-help-model", None, || {
+                        "choose what model and reasoning effort to use".to_string()
+                    })
+                )
+                .dim(),
             ]),
             Line::from(vec![
                 "  ".into(),
                 "/review".into(),
-                " - review any changes and find issues".dim(),
+                format!(
+                    " - {}",
+                    localizer.text("session-help-review", None, || {
+                        "review any changes and find issues".to_string()
+                    })
+                )
+                .dim(),
             ]),
         ];
 
-        parts.push(Box::new(PlainHistoryCell { lines: help_lines }));
+        if !crate::ccu_theme::active().is_some_and(crate::ccu_theme::CcuTheme::claude_layout) {
+            parts.push(Box::new(PlainHistoryCell { lines: help_lines }));
+        }
     } else if !is_first_event {
         if local_settings.tui.show_tooltips
             && let Some(tooltips) = tooltip_override
@@ -257,10 +318,31 @@ pub(crate) fn new_session_info(
             parts.push(Box::new(tooltips));
         }
         if requested_model != session.model.as_str() {
+            let localizer = crate::i18n::global();
             let lines = vec![
-                "model changed:".magenta().bold().into(),
-                format!("requested: {requested_model}").into(),
-                format!("used: {}", session.model).into(),
+                localizer
+                    .text("session-model-changed", None, || {
+                        "model changed:".to_string()
+                    })
+                    .magenta()
+                    .bold()
+                    .into(),
+                localizer
+                    .text_with_string_arg(
+                        "session-model-requested",
+                        "model",
+                        requested_model,
+                        || format!("requested: {requested_model}"),
+                    )
+                    .into(),
+                localizer
+                    .text_with_string_arg(
+                        "session-model-used",
+                        "model",
+                        session.model.as_str(),
+                        || format!("used: {}", session.model),
+                    )
+                    .into(),
             ];
             parts.push(Box::new(PlainHistoryCell { lines }));
         }
@@ -321,6 +403,7 @@ pub(crate) struct SessionHeaderHistoryCell {
     reasoning_effort: Option<ReasoningEffortConfig>,
     directory: PathBuf,
     yolo_mode: bool,
+    fast_mode: bool,
 }
 
 impl SessionHeaderHistoryCell {
@@ -336,11 +419,17 @@ impl SessionHeaderHistoryCell {
             reasoning_effort,
             directory,
             yolo_mode: false,
+            fast_mode: false,
         }
     }
 
     pub(crate) fn with_yolo_mode(mut self, yolo_mode: bool) -> Self {
         self.yolo_mode = yolo_mode;
+        self
+    }
+
+    pub(crate) fn with_fast_mode(mut self, fast_mode: bool) -> Self {
+        self.fast_mode = fast_mode;
         self
     }
 
@@ -380,6 +469,17 @@ impl SessionHeaderHistoryCell {
 
 impl HistoryCell for SessionHeaderHistoryCell {
     fn display_lines(&self, width: u16) -> Vec<Line<'static>> {
+        if let Some(theme) = crate::ccu_theme::active().filter(|theme| theme.claude_layout()) {
+            return crate::ccu_welcome::WelcomeCard {
+                version: self.version,
+                model: &self.model,
+                reasoning: self.reasoning_label(),
+                directory: &self.format_directory(Some(usize::from(width.saturating_sub(6)))),
+                yolo_mode: self.yolo_mode,
+                fast: self.fast_mode,
+            }
+            .lines(width, theme);
+        }
         let width = usize::from(width);
         let mut title = vec!["  ".into()];
         title.extend(codex_title(self.version));
@@ -405,22 +505,31 @@ impl HistoryCell for SessionHeaderHistoryCell {
     }
 
     fn raw_lines(&self) -> Vec<Line<'static>> {
+        let localizer = crate::i18n::global();
+        let model_label = localizer.text("session-card-model-label", None, || "model:".to_string());
+        let dir_label = localizer.text("session-card-directory-label", None, || {
+            "directory:".to_string()
+        });
+        let permissions_label = localizer.text("session-card-permissions-label", None, || {
+            "permissions:".to_string()
+        });
+        let yolo_mode = localizer.text("session-card-yolo-mode", None, || "YOLO mode".to_string());
         let mut lines = vec![
             Line::from(format!("OpenAI Codex (v{})", self.version)),
             Line::from(format!(
-                "model: {}{}",
+                "{model_label} {}{}",
                 self.model,
                 self.reasoning_label()
                     .map(|reasoning| format!(" {reasoning}"))
                     .unwrap_or_default()
             )),
             Line::from(format!(
-                "directory: {}",
+                "{dir_label} {}",
                 self.format_directory(/*max_width*/ None)
             )),
         ];
         if self.yolo_mode {
-            lines.push(Line::from("permissions: YOLO mode"));
+            lines.push(Line::from(format!("{permissions_label} {yolo_mode}")));
         }
         lines
     }

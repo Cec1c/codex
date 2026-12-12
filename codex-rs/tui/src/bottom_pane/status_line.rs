@@ -190,7 +190,14 @@ fn render_status_row(
 ) {
     let mut line = Cow::Borrowed(line);
     let width = usize::from(area.width);
-    if more_rows || line.width() > width {
+    if !more_rows
+        && line.width() > width
+        && crate::ccu_theme::active().is_some_and(|theme| theme.claude_layout())
+    {
+        line = Cow::Owned(
+            super::status_line_style::fit_hyperlink_status_line_to_width(line.into_owned(), width),
+        );
+    } else if more_rows || line.width() > width {
         let line = line.to_mut();
         line.line = truncate_line_with_ellipsis(std::mem::take(&mut line.line), width);
         line.clip_hyperlinks_to_width(line.width().saturating_sub(1));

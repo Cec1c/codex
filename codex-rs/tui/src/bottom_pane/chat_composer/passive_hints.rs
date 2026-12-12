@@ -352,16 +352,22 @@ impl ChatComposer {
             {
                 let label = if key.is_press(escape) && self.should_handle_vim_insert_escape(escape)
                 {
-                    " twice to interrupt"
+                    crate::i18n::tr!("footer-interrupt-twice", " twice to interrupt")
                 } else {
-                    " to interrupt"
+                    crate::i18n::tr!("footer-to-interrupt", " to interrupt")
                 };
                 hints.add(
                     if empty { Action } else { Interrupt },
                     [shortcut(key, label)],
                 );
             } else if empty && let Some(key) = self.footer.toggle_shortcuts_key {
-                hints.add(Shortcuts, [shortcut(key, " for shortcuts")]);
+                hints.add(
+                    Shortcuts,
+                    [shortcut(
+                        key,
+                        crate::i18n::tr!("footer-shortcuts-key", " for shortcuts"),
+                    )],
+                );
             }
         }
         let show_warning = self.show_warning_notice(options);

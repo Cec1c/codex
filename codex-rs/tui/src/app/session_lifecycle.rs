@@ -70,6 +70,21 @@ pub(super) struct LoadedSubagentBackfill {
     pub(super) refreshed_thread_ids: HashSet<ThreadId>,
 }
 
+fn session_text(key: &str, english: &'static str) -> String {
+    crate::i18n::global().text(key, None, || english.to_string())
+}
+
+fn session_text_with_args<F>(key: &str, args: &[(&str, String)], english: F) -> String
+where
+    F: FnOnce() -> String,
+{
+    let mut fluent_args = fluent_bundle::FluentArgs::new();
+    for (name, value) in args {
+        fluent_args.set(*name, value.clone());
+    }
+    crate::i18n::global().text(key, Some(&fluent_args), english)
+}
+
 impl App {
     pub(super) async fn open_agent_picker(&mut self, app_server: &mut AppServerSession) {
         let backfill = if self.primary_thread_id.is_none() {
@@ -190,8 +205,10 @@ impl App {
         }
 
         if self.threads.agent_navigation.is_empty() {
-            self.chat_widget
-                .add_info_message("No agents available yet.".to_string(), /*hint*/ None);
+            self.chat_widget.add_info_message(
+                session_text("agent-picker-empty", "No agents available yet."),
+                /*hint*/ None,
+            );
             return;
         }
 
@@ -249,7 +266,7 @@ impl App {
 
         SelectionViewParams {
             view_id: Some(AGENT_PICKER_VIEW_ID),
-            title: Some("Subagents".to_string()),
+            title: Some(session_text("agent-picker-title", "Subagents")),
             subtitle: Some(AgentNavigationState::picker_subtitle()),
             footer_hint: Some(standard_popup_hint_line()),
             items,
@@ -731,8 +748,11 @@ impl App {
                 .refresh_agent_picker_thread_liveness(app_server, thread_id)
                 .await)
         {
-            self.add_agents_overview_error(format!(
-                "Agent thread {thread_id} is no longer available."
+            let thread_id = thread_id.to_string();
+            self.add_agents_overview_error(session_text_with_args(
+                "agent-thread-unavailable",
+                &[("thread_id", thread_id.clone())],
+                || format!("Agent thread {thread_id} is no longer available."),
             ));
             return Ok(());
         }
@@ -749,8 +769,12 @@ impl App {
                     SelectionMode::ReplayOnly
                 }
                 Err(err) => {
-                    self.add_agents_overview_error(format!(
-                        "Failed to attach to agent thread {thread_id}: {err}"
+                    let thread_id = thread_id.to_string();
+                    let error = err.to_string();
+                    self.add_agents_overview_error(session_text_with_args(
+                        "agent-thread-attach-failed",
+                        &[("thread_id", thread_id.clone()), ("error", error.clone())],
+                        || format!("Failed to attach to agent thread {thread_id}: {error}"),
                     ));
                     return Ok(());
                 }
@@ -1017,12 +1041,23 @@ impl App {
                 })
         {
             self.chat_widget.pause_unavailable_thread();
+            let thread_id = thread_id.to_string();
             let message = if mode == SelectionMode::ReplayOnly {
-                format!(
-                    "Agent thread {thread_id} could not be resumed live. Replaying saved transcript."
+                session_text_with_args(
+                    "agent-thread-replay-fallback",
+                    &[("thread_id", thread_id.clone())],
+                    || {
+                        format!(
+                            "Agent thread {thread_id} could not be resumed live. Replaying saved transcript."
+                        )
+                    },
                 )
             } else {
-                format!("Agent thread {thread_id} is closed. Replaying saved transcript.")
+                session_text_with_args(
+                    "agent-thread-closed-replay",
+                    &[("thread_id", thread_id.clone())],
+                    || format!("Agent thread {thread_id} is closed. Replaying saved transcript."),
+                )
             };
             self.chat_widget.add_info_message(message, /*hint*/ None);
         }
@@ -1383,9 +1418,13 @@ impl App {
                     .filter(|cell| cell.pending_header)
                     .map(|cell| format!("\n\nStartup warnings:\n{}", cell.messages.join("\n")))
                     .unwrap_or_default();
-                return Err(color_eyre::eyre::eyre!(
-                    "Failed to start a fresh session through the app server: {err}{warnings}"
-                ));
+                let error = format!("{err}{warnings}");
+                let message = session_text_with_args(
+                    "session-start-failed",
+                    &[("error", error.clone())],
+                    || format!("Failed to start a fresh session through the app server: {error}"),
+                );
+                return Err(color_eyre::eyre::eyre!(message));
             }
         }
         Ok(())

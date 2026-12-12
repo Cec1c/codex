@@ -3,9 +3,11 @@
 use ratatui::style::Color;
 use ratatui::style::Style;
 use ratatui::style::Styled;
+use ratatui::text::Line;
 use ratatui::text::Span;
 
 use super::status_line_setup::StatusLineItem;
+use crate::line_truncation::truncate_line_with_ellipsis_if_overflow;
 use crate::render::highlight::foreground_style_for_scopes;
 use crate::style::readable_color_on;
 use crate::style::secondary_text_style;
@@ -62,12 +64,16 @@ impl StatusLineAccent {
             StatusLineItem::Status => Self::State,
             StatusLineItem::ContextRemaining
             | StatusLineItem::ContextUsed
+            | StatusLineItem::ContextTokens
             | StatusLineItem::ContextWindowSize
             | StatusLineItem::UsedTokens
             | StatusLineItem::TotalInputTokens
             | StatusLineItem::TotalOutputTokens
             | StatusLineItem::ThreadCredits
             | StatusLineItem::EstimatedThreadCost => Self::Usage,
+            StatusLineItem::ContextProgress => Self::Progress,
+            StatusLineItem::SessionTiming => Self::Metadata,
+            StatusLineItem::Quota => Self::Limit,
             StatusLineItem::FiveHourLimit | StatusLineItem::WeeklyLimit => Self::Limit,
             StatusLineItem::CodexVersion
             | StatusLineItem::Hostname
@@ -107,6 +113,17 @@ impl StatusLineAccent {
             Self::Branch | Self::Limit | Self::Thread => Color::Magenta,
         }
     }
+
+    fn ccu_role(self) -> &'static str {
+        match self {
+            Self::Model => "model",
+            Self::Usage => "usage",
+            Self::Progress => "progress",
+            Self::Limit => "quota",
+            Self::State | Self::Mode | Self::Metadata => "time",
+            Self::Path | Self::Branch | Self::Thread => "usage",
+        }
+    }
 }
 
 pub(crate) fn status_line_from_segments<I>(
@@ -118,15 +135,17 @@ pub(crate) fn status_line_from_segments<I>(
 where
     I: IntoIterator<Item = (StatusLineItem, String)>,
 {
-    status_line_from_segments_with_resolver(
+    status_line_from_segments_with_theme(
         segments,
         use_theme_colors,
         thread_id,
         pull_request_url,
         |accent| foreground_style_for_scopes(accent.scopes()),
+        use_theme_colors.then(crate::ccu_theme::active).flatten(),
     )
 }
 
+#[cfg(test)]
 fn status_line_from_segments_with_resolver<I, F>(
     segments: I,
     use_theme_colors: bool,
@@ -138,13 +157,40 @@ where
     I: IntoIterator<Item = (StatusLineItem, String)>,
     F: Fn(StatusLineAccent) -> Option<Style>,
 {
+    status_line_from_segments_with_theme(
+        segments,
+        use_theme_colors,
+        thread_id,
+        pull_request_url,
+        theme_style_for_accent,
+        None,
+    )
+}
+
+fn status_line_from_segments_with_theme<I, F>(
+    segments: I,
+    use_theme_colors: bool,
+    thread_id: Option<ThreadId>,
+    pull_request_url: Option<&str>,
+    theme_style_for_accent: F,
+    ccu_theme: Option<&crate::ccu_theme::CcuTheme>,
+) -> Option<HyperlinkLine>
+where
+    I: IntoIterator<Item = (StatusLineItem, String)>,
+    F: Fn(StatusLineAccent) -> Option<Style>,
+{
     let mut line = HyperlinkLine::default();
+    let separator = ccu_theme
+        .map(crate::ccu_theme::CcuTheme::separator)
+        .unwrap_or(STATUS_LINE_SEPARATOR);
     for (item, mut text) in segments {
         // Paragraph skips control characters, so they must not enter this single row's link offsets.
         text.retain(|ch| !ch.is_control());
         if !line.line.spans.is_empty() {
-            line.line
-                .push_span(STATUS_LINE_SEPARATOR.set_style(secondary_text_style()));
+            let style = ccu_theme
+                .and_then(|theme| theme.status_style("separator"))
+                .unwrap_or_else(secondary_text_style);
+            line.line.push_span(separator.to_string().set_style(style));
         }
         let style = if use_theme_colors
             && matches!(
@@ -156,10 +202,15 @@ where
             Style::default().fg(thread_color(thread_id))
         } else if use_theme_colors {
             let accent = StatusLineAccent::for_item(item);
-            soften_status_line_style(
-                theme_style_for_accent(accent)
-                    .unwrap_or_else(|| Style::default().fg(accent.fallback_color())),
-            )
+            let style = ccu_theme
+                .and_then(|theme| theme.status_style(accent.ccu_role()))
+                .or_else(|| theme_style_for_accent(accent))
+                .unwrap_or_else(|| Style::default().fg(accent.fallback_color()));
+            if ccu_theme.is_none_or(crate::ccu_theme::CcuTheme::soften_status_line_colors) {
+                soften_status_line_style(style)
+            } else {
+                style
+            }
         } else {
             secondary_text_style()
         };
@@ -175,6 +226,45 @@ where
         } else {
             style
         };
+        if let Some(theme) = ccu_theme.filter(|theme| theme.claude_layout()) {
+            if item == StatusLineItem::ContextProgress
+                && let Some(percent) = text
+                    .rsplit_once(' ')
+                    .and_then(|(_, value)| value.strip_suffix('%'))
+                    .and_then(|value| value.parse::<u8>().ok())
+            {
+                line.line.spans.extend(theme.progress_spans(percent));
+                continue;
+            }
+            if item == StatusLineItem::SessionTiming
+                && let Some((elapsed, active)) = text.split_once('⚡')
+            {
+                line.line
+                    .push_span(Span::styled(elapsed.to_string(), style));
+                line.line.push_span(Span::styled(
+                    format!("⚡{active}"),
+                    theme.status_style("activeTime").unwrap_or(style),
+                ));
+                continue;
+            }
+            if matches!(
+                item,
+                StatusLineItem::Permissions | StatusLineItem::ApprovalMode
+            ) {
+                line.line.push_span(Span::styled(
+                    text,
+                    theme.status_style("permissions").unwrap_or(style),
+                ));
+                continue;
+            }
+            if item == StatusLineItem::EstimatedThreadCost {
+                line.line.push_span(Span::styled(
+                    text,
+                    theme.status_style("quota").unwrap_or(style),
+                ));
+                continue;
+            }
+        }
         if item == StatusLineItem::PullRequestNumber {
             line.push_span(Span::styled(text, style.underlined()), pull_request_url);
         } else {
@@ -183,6 +273,48 @@ where
     }
 
     (!line.line.spans.is_empty()).then_some(line)
+}
+
+/// Fits a structured status line by removing complete trailing segments before truncating text.
+///
+/// Values can contain several styled spans. Remove at separator boundaries to avoid
+/// half-visible progress bars or timers on narrow terminals. The default CCU order
+/// intentionally places progressively less essential items to the right.
+pub(crate) fn fit_status_line_to_width(mut line: Line<'static>, max_width: usize) -> Line<'static> {
+    if line.width() <= max_width {
+        return line;
+    }
+
+    let separator = crate::ccu_theme::active()
+        .map(crate::ccu_theme::CcuTheme::separator)
+        .unwrap_or(" │ ");
+    while let Some(index) = line
+        .spans
+        .iter()
+        .rposition(|span| span.content == separator || span.content == STATUS_LINE_SEPARATOR)
+    {
+        line.spans.truncate(index);
+        if line.width() <= max_width {
+            return line;
+        }
+    }
+
+    truncate_line_with_ellipsis_if_overflow(line, max_width)
+}
+
+/// Keep link annotations on the retained prefix, excluding a synthetic ellipsis.
+pub(crate) fn fit_hyperlink_status_line_to_width(
+    mut line: HyperlinkLine,
+    max_width: usize,
+) -> HyperlinkLine {
+    let original_width = line.width();
+    line.line = fit_status_line_to_width(line.line, max_width);
+    let width = line.width();
+    let ellipsis_width =
+        usize::from(original_width > width && line.line.to_string().ends_with('…'));
+    line.clip_hyperlinks_to_width(width.saturating_sub(ellipsis_width));
+    line.source = None;
+    line
 }
 
 fn soften_status_line_style(mut style: Style) -> Style {
@@ -522,3 +654,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "status_line_ccu_tests.rs"]
+mod ccu_tests;

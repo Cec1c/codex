@@ -243,7 +243,11 @@ impl ChatWidget {
                             format!("{server}: {error}")
                         }
                         Some(error) => error,
-                        None => format!("MCP client for `{server}` failed to start"),
+                        None => crate::i18n::tr_format!(
+                            "mcp-client-failed-to-start",
+                            "MCP client for `{name}` failed to start",
+                            name = server
+                        ),
                     },
                 }
             }

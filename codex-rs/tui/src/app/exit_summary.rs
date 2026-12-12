@@ -159,7 +159,7 @@ impl App {
             thread_id,
             resume_hint: resumable_thread(thread_id, thread_name, rollout_path.as_deref()),
             disconnect_info,
-            update_action: self.pending_update_action,
+            update_action: self.pending_update_action.clone(),
             exit_reason,
             ..Default::default()
         }

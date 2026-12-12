@@ -12,10 +12,17 @@ impl ChatWidget {
         let items = [
             (
                 false,
-                "Scrollback",
+                crate::i18n::tr!("tui-mode-scrollback", "Scrollback"),
                 "Native terminal copy, paste and scrollback",
             ),
-            (true, "Fullscreen", "Scroll within Codex's fullscreen view"),
+            (
+                true,
+                crate::i18n::tr!("tui-mode-fullscreen", "Fullscreen"),
+                crate::i18n::tr!(
+                    "tui-mode-fullscreen-description",
+                    "Scroll within Codex's fullscreen view"
+                ),
+            ),
         ]
         .into_iter()
         .map(|(enabled, name, description)| SelectionItem {
@@ -31,9 +38,15 @@ impl ChatWidget {
         })
         .collect();
         self.show_selection_view(SelectionViewParams {
-            title: Some("TUI mode for next launch".into()),
+            title: Some(crate::i18n::tr!("tui-mode-title", "TUI mode for next launch").into()),
             description_layout: SelectionDescriptionLayout::Columns,
-            footer_note: Some("Restart to apply. Launch overrides still apply.".into()),
+            footer_note: Some(
+                crate::i18n::tr!(
+                    "tui-mode-restart",
+                    "Restart to apply. Launch overrides still apply."
+                )
+                .into(),
+            ),
             footer_hint: Some(picker_hint_line_for_keymap(&self.bottom_pane.list_keymap())),
             items,
             ..SelectionViewParams::picker()

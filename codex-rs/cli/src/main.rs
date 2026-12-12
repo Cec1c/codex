@@ -107,13 +107,18 @@ use codex_protocol::auth::AuthMode;
 use codex_protocol::protocol::AskForApproval;
 use codex_protocol::user_input::UserInput;
 
+const CODEX_CLI_BUILD_VERSION: &str = match option_env!("CODEX_CCU_BUILD_VERSION") {
+    Some(version) => version,
+    None => env!("CARGO_PKG_VERSION"),
+};
+
 /// Codex CLI
 ///
 /// If no subcommand is specified, options will be forwarded to the interactive CLI.
 #[derive(Debug, Parser)]
 #[clap(
     author,
-    version,
+    version = CODEX_CLI_BUILD_VERSION,
     // If a sub‑command is given, ignore requirements of the default args.
     subcommand_negates_reqs = true,
     // The executable is sometimes invoked via a platform‑specific name like
@@ -768,7 +773,7 @@ fn handle_app_exit(
         ExitReason::UserRequested | ExitReason::TurnInterrupted => false,
     };
 
-    let update_action = exit_info.update_action;
+    let update_action = exit_info.update_action.clone();
     if matches!(update_action, Some(UpdateAction::Daemon(_))) {
         for warning in exit_info.archive_warnings {
             eprintln!("{warning}");
@@ -808,27 +813,36 @@ fn run_update_action(
     }
     println!();
     let cmd_str = action.command_str();
-    println!("Updating Codex via `{cmd_str}`...");
+    let ccu_managed = matches!(&action, UpdateAction::CcuManager { .. });
+    if action.uses_quick_updater() {
+        println!("Opening CCU quick updater via `{cmd_str}`...");
+    } else if ccu_managed {
+        println!("Opening CCU Manager via `{cmd_str}`...");
+    } else {
+        println!("Updating Codex via `{cmd_str}`...");
+    }
+
     let status = {
         #[cfg(windows)]
         {
             let (cmd, args) = action.command_args();
-            let cmd = if action == UpdateAction::StandaloneWindows {
-                // These args contain PowerShell metacharacters, so do not let
-                // PATHEXT select a batch shim for this action.
-                "powershell.exe"
+            let command_path = if ccu_managed {
+                let path = PathBuf::from(cmd);
+                anyhow::ensure!(path.is_absolute(), "CCU Manager path must be absolute");
+                path
             } else {
-                cmd
+                let cmd = if action == UpdateAction::StandaloneWindows {
+                    // Do not let PATHEXT choose a batch shim for PowerShell syntax.
+                    "powershell.exe"
+                } else {
+                    &cmd
+                };
+                let path_env =
+                    std::env::var_os("PATH").ok_or_else(|| anyhow::anyhow!("PATH is not set"))?;
+                resolve_windows_update_command_from_path(cmd, &path_env)?
             };
-            let path_env =
-                std::env::var_os("PATH").ok_or_else(|| anyhow::anyhow!("PATH is not set"))?;
-            let command_path = resolve_windows_update_command_from_path(cmd, &path_env)?;
-            // Do not let a project-local command or package-manager config
-            // influence the updater after the user accepts the update prompt.
+            // Preserve upstream isolation from project-local executables, config, and hooks.
             let update_cwd = tempfile::tempdir()?;
-            // Resolve through PATH without consulting the project cwd. When
-            // this returns a .cmd/.bat shim, std::process::Command routes the
-            // absolute path through the system command processor.
             std::process::Command::new(command_path)
                 .args(args)
                 .current_dir(update_cwd.path())
@@ -837,10 +851,10 @@ fn run_update_action(
         #[cfg(not(windows))]
         {
             let (cmd, args) = action.command_args();
-            let command_path = crate::wsl_paths::normalize_for_wsl(cmd);
+            let command_path = crate::wsl_paths::normalize_for_wsl(&cmd);
             let normalized_args: Vec<String> = args
                 .iter()
-                .map(crate::wsl_paths::normalize_for_wsl)
+                .map(|arg| crate::wsl_paths::normalize_for_wsl(arg))
                 .collect();
             std::process::Command::new(&command_path)
                 .args(&normalized_args)
@@ -852,7 +866,11 @@ fn run_update_action(
     if !status.success() {
         anyhow::bail!("`{cmd_str}` failed with status {status}");
     }
-    println!("\n🎉 Update ran successfully! Please restart Codex.");
+    if ccu_managed {
+        println!("\nCCU Manager has taken over the verified upgrade and install handoff.");
+    } else {
+        println!("\n🎉 Update ran successfully! Please restart Codex.");
+    }
     Ok(())
 }
 
@@ -1032,6 +1050,12 @@ fn stage_str(stage: Stage) -> &'static str {
 
 fn main() -> anyhow::Result<()> {
     codex_build_info::initialize!();
+    let args = std::env::args_os().collect::<Vec<_>>();
+    if args.len() == 2 && args[1].as_os_str() == std::ffi::OsStr::new("--i18n-self-check") {
+        println!("{}", codex_tui::i18n_self_check_json());
+        return Ok(());
+    }
+
     // arg0_dispatch strips the credential before any helpers or threads start.
     let resume_token = std::env::var(codex_arg0::TERMINAL_RESUME_TOKEN_ENV).ok();
     let remote_control_disabled = codex_app_server::take_remote_control_disabled_env();
@@ -2851,7 +2875,7 @@ mod tests {
             .strip_prefix(&cwd)
             .expect("decoy directory should be relative to cwd");
 
-        for command in ["npm.cmd", "pnpm.cmd", "bun.exe"] {
+        for command in ["npm.cmd", "pnpm.cmd", "bun.exe", "powershell.exe"] {
             std::fs::write(decoy_dir.path().join(command), "decoy")
                 .expect("write cwd-relative decoy");
             std::fs::write(trusted_dir.path().join(command), "trusted")
