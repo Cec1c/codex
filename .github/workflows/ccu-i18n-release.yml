@@ -80,7 +80,7 @@ jobs:
           persist-credentials: true
           token: ${{ steps.mirror-maiden-app-token.outputs.token || github.token }}
 
-      - uses: dtolnay/rust-toolchain@e081816240890017053eacbb1bdf337761dc5582 # 1.95.0
+      - uses: dtolnay/rust-toolchain@d7828c2ed39c218db364800868e9ed9d0a58324c # 1.99.1
 
       - name: Prepare upstream-aligned release branch
         id: prepare
@@ -496,13 +496,19 @@ jobs:
             binary: codex
             code_mode_host: codex-code-mode-host
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 180
+    timeout-minutes: 300
     permissions:
       contents: read
     env:
       CARGO_NET_GIT_FETCH_WITH_CLI: "true"
       CODEX_CCU_BUILD_VERSION: ${{ needs.prepare.outputs.display_version }}
       LIBSQLITE3_FLAGS: SQLITE_DISABLE_INTRINSIC
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_RELEASE_DEBUG: "0"
+      CARGO_PROFILE_RELEASE_STRIP: symbols
+      RUST_MIN_STACK: "25165824"
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -514,9 +520,15 @@ jobs:
         run: |
           echo "CARGO_TARGET_DIR=$RUNNER_TEMP/cargo-target" >> "$GITHUB_ENV"
 
-      - uses: dtolnay/rust-toolchain@e081816240890017053eacbb1bdf337761dc5582 # 1.95.0
+      - uses: dtolnay/rust-toolchain@d7828c2ed39c218db364800868e9ed9d0a58324c # 1.99.1
         with:
           targets: ${{ matrix.target }}
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y --no-install-recommends pkg-config libcap-dev
 
       - name: Configure rusty_v8 artifacts
         uses: ./.github/actions/setup-rusty-v8
@@ -538,6 +550,8 @@ jobs:
           cargo fmt --all -- --check
           cargo test -p codex-tui i18n::tests --locked
           cargo test -p codex-tui ccu_theme --locked
+          cargo test -p codex-tui slash_language --locked
+          cargo test -p codex-tui ccu_update --locked
           cargo test -p codex-tui status_line --locked
           cargo test -p codex-tui footer::tests --locked
           cargo test -p codex-tui session_header --locked
@@ -569,6 +583,11 @@ jobs:
           $version = (& $binary --version | Out-String).Trim()
           if ($version -notmatch [regex]::Escape($env:DISPLAY_VERSION)) {
             throw "codex --version returned '$version', expected $env:DISPLAY_VERSION"
+          }
+          $check = & $binary --i18n-self-check | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $check.schemaVersion -ne 1 -or
+              $check.messages.'i18n.missing-key' -ne 'English fallback') {
+            throw 'CCU runtime self-check failed'
           }
           $runtimeArgs = @{}
           if ([version]$env:UPSTREAM_VERSION -ge [version]'0.157.0') {

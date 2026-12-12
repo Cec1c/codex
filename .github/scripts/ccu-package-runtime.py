@@ -26,6 +26,10 @@ def assemble(archive, checksums, binary, host, output, upstream_version, version
     windows = "windows" in target
     suffix = ".exe" if windows else ""
     required = {f"codex-path/rg{suffix}"}
+    exec_server = f"bin/codex-exec-server{suffix}"
+    has_exec_server = tuple(map(int, upstream_version.split("."))) >= (0, 169, 0)
+    if has_exec_server:
+        required.add(exec_server)
     if windows:
         required.update({"codex-resources/codex-command-runner.exe",
                          "codex-resources/codex-windows-sandbox-setup.exe"})
@@ -43,7 +47,7 @@ def assemble(archive, checksums, binary, host, output, upstream_version, version
             if name.casefold() in seen:
                 raise ValueError(f"Duplicate upstream path: {name}")
             seen.add(name.casefold())
-            if path.parts and path.parts[0] in {"codex-resources", "codex-path"}:
+            if (path.parts and path.parts[0] in {"codex-resources", "codex-path"}) or name == exec_server:
                 if member.isdir():
                     continue
                 if not member.isfile():
@@ -53,6 +57,13 @@ def assemble(archive, checksums, binary, host, output, upstream_version, version
         if (metadata.get("version"), metadata.get("target"), metadata.get("variant")) != (
                 upstream_version, source_target, "codex"):
             raise ValueError("Upstream package metadata does not match requested release")
+        if has_exec_server and (
+            metadata.get("execServer") != exec_server
+            or metadata.get("entrypoint") != f"bin/codex{suffix}"
+            or metadata.get("resourcesDir") != "codex-resources"
+            or metadata.get("pathDir") != "codex-path"
+        ):
+            raise ValueError("Invalid upstream runtime layout")
         if missing := required - resources.keys():
             raise ValueError(f"Incomplete upstream runtime: {sorted(missing)}")
         if not windows and any(not resources[name].mode & 0o111 for name in required):

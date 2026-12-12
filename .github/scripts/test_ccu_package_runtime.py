@@ -14,16 +14,22 @@ spec.loader.exec_module(runtime)
 
 
 class RuntimePackageTests(unittest.TestCase):
-    def package(self, root, target, *, omit=None, extra=None):
+    def package(self, root, target, *, omit=None, extra=None, version="0.177.3"):
         upstream = target.replace("-unknown-linux-gnu", "-unknown-linux-musl")
         suffix = ".exe" if "windows" in target else ""
         files = {
-            "codex-package.json": json.dumps({"version": "0.157.0", "target": upstream,
+            "codex-package.json": json.dumps({"version": version, "target": upstream,
                 "variant": "codex", "entrypoint": f"bin/codex{suffix}"}).encode(),
             f"bin/codex{suffix}": b"official",
             f"codex-path/rg{suffix}": b"ripgrep",
             "codex-resources/voice/NOTICE.md": b"license retained",
         }
+        if version == "0.177.3":
+            metadata = json.loads(files["codex-package.json"])
+            server = f"bin/codex-exec-server{suffix}"
+            metadata.update(execServer=server, resourcesDir="codex-resources", pathDir="codex-path")
+            files["codex-package.json"] = json.dumps(metadata).encode()
+            files[server] = b"exec server"
         if "windows" in target:
             files.update({"codex-resources/codex-command-runner.exe": b"runner",
                           "codex-resources/codex-windows-sandbox-setup.exe": b"setup"})
@@ -42,7 +48,7 @@ class RuntimePackageTests(unittest.TestCase):
         binary, host = root / "fork", root / "host"
         binary.write_bytes(b"CCU")
         host.write_bytes(b"CCU host")
-        return archive, sums, binary, host, root / "runtime.zip", "0.157.0", "0.157.0-ccu.i18n.1", target
+        return archive, sums, binary, host, root / "runtime.zip", version, f"{version}-ccu.i18n.1", target
 
     def test_five_platform_packages_keep_resources_and_executable_modes(self):
         for target in ("x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu",
@@ -55,8 +61,23 @@ class RuntimePackageTests(unittest.TestCase):
                     self.assertEqual(result.read(f"package/bin/codex{suffix}"), b"CCU")
                     self.assertEqual(result.read("package/codex-resources/voice/NOTICE.md"), b"license retained")
                     metadata = json.loads(result.read("package/codex-package.json"))
+                    self.assertEqual(result.read("package/" + metadata["execServer"]), b"exec server")
+                    self.assertEqual(result.read(f"package/bin/codex-code-mode-host{suffix}"), b"CCU host")
                     self.assertEqual((metadata["version"], metadata["target"]), (args[6], target))
                     self.assertEqual(result.getinfo(f"package/codex-path/rg{suffix}").external_attr >> 16, 0o100755)
+
+    def test_legacy_layout_without_exec_server(self):
+        with tempfile.TemporaryDirectory() as directory:
+            args = self.package(Path(directory), "x86_64-pc-windows-msvc", version="0.157.0")
+            runtime.assemble(*args)
+            with zipfile.ZipFile(args[4]) as result:
+                self.assertNotIn("execServer", json.loads(result.read("package/codex-package.json")))
+
+    def test_rejects_missing_exec_server(self):
+        with tempfile.TemporaryDirectory() as directory:
+            args = self.package(Path(directory), "x86_64-unknown-linux-gnu", omit="bin/codex-exec-server")
+            with self.assertRaisesRegex(ValueError, "Incomplete upstream runtime"):
+                runtime.assemble(*args)
 
     def test_rejects_checksum_mismatch(self):
         with tempfile.TemporaryDirectory() as directory:
