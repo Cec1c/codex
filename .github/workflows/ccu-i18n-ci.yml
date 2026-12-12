@@ -1,6 +1,7 @@
 name: CCU i18n CI
 
 on:
+  workflow_dispatch:
   pull_request:
     paths:
       - ".github/scripts/ccu-*"
@@ -39,6 +40,7 @@ jobs:
         with:
           persist-credentials: false
 
+      # This job tests the main worktree. Release jobs use the tagged upstream toolchain.
       - uses: dtolnay/rust-toolchain@e081816240890017053eacbb1bdf337761dc5582 # 1.95.0
 
       - name: Configure rusty_v8 artifacts

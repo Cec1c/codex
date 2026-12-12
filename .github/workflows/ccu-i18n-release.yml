@@ -547,7 +547,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cargo fmt --all -- --check
+          # The full workspace exceeds the Windows command-line limit on 0.177.
+          if grep -q 'def rust_formatter_group' ../scripts/format.py 2>/dev/null; then
+            (cd .. && python - <<'PY'
+          from scripts.format import run_formatter_group, rust_formatter_group
+          result = run_formatter_group(rust_formatter_group(check=True))
+          print(result.output)
+          raise SystemExit(result.returncode)
+          PY
+            )
+          else
+            cargo fmt --all -- --check
+          fi
           cargo test -p codex-tui i18n::tests --locked
           cargo test -p codex-tui ccu_theme --locked
           cargo test -p codex-tui slash_language --locked
